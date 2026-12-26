@@ -1,5 +1,4 @@
-// Adds what the licences ask for to the built site: their texts, and the source code of the last commit.
-import { execFileSync } from "node:child_process";
+// Puts the licences of everything in the built site into one file, as those licences ask for.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
@@ -11,8 +10,7 @@ const parts = Object.keys(dependencies).map((name) => {
 
   return `${name} ${version}\n${homepage}\n\n${readFileSync(`${folder}/${file}`, "utf8")}`;
 });
-const own = `Carousel Lab\nhttps://carousellab.risanb.com/source.zip\n\n${readFileSync("LICENSE", "utf8")}`;
+const own = `Carousel Lab\nhttps://github.com/risan/carousellab\n\n${readFileSync("LICENSE", "utf8")}`;
 const photos = readFileSync("public/samples/about.txt", "utf8");
 
 writeFileSync("dist/licenses.txt", [own, photos, ...parts].join(`\n\n${"=".repeat(100)}\n\n`));
-execFileSync("git", ["archive", "--format=zip", "--output=dist/source.zip", "HEAD"]);

@@ -1,5 +1,7 @@
 # Carousel Lab
 
+**[carousellab.risanb.com](https://carousellab.risanb.com)**
+
 Turns photos into seamless carousels for Instagram, in the browser. A photo, a line or a background goes on from one
 slide to the next one.
 
@@ -39,14 +41,14 @@ the slides always fit together.
 
 A design does not know the photos. It offers covers and spreads with frames, and the planner takes the ones that cut
 off the least of the next photos. To add a design, write covers and spreads like those in `src/lib/designs/quiet.ts`
-and add it to `src/lib/designs/index.ts`. The unit tests then try it with 1 to 30 photos in all four shapes.
+and add it to `src/lib/designs/index.ts`. The unit tests then try it with 1 to 40 photos in all four shapes.
 
 Colours have roles (`paper`, `ink`, `accent`, `soft`), so a palette recolours everything.
 
 ## Deployment
 
-Static files on Cloudflare Workers: commit, then `npm run deploy -- --profile <name>`. The build puts the source code of
-the last commit into `source.zip`, because the GPL asks for a link to it.
+Static files on Cloudflare Workers: `npm run deploy -- --profile <name>`. The address is in `cloudflare.config.ts`. When
+the profile can use more than one account, also set `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Licence
 
