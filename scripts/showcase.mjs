@@ -1,5 +1,5 @@
 // Draws the pictures of the home page with the real editor code. Needs `npm run dev -- --port 4391` in another terminal.
-// `npm run showcase -- gallery ribbon` draws only those designs.
+// `npm run showcase -- gallery ribbon` draws only those designs, and `-- icons` only the icons.
 import { writeFile, mkdir } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
@@ -23,7 +23,8 @@ const SCENES = {
 };
 const FILMS = ["", "kodak_portra_400", "kodak_kodachrome_64", "cinestill_800t", "kodak_tri_x_400"];
 const asked = process.argv.slice(2);
-const names = asked.length ? asked : Object.keys(SCENES);
+const isIcons = asked[0] === "icons";
+const names = isIcons ? [] : asked.length ? asked : Object.keys(SCENES);
 await mkdir("public/designs", { recursive: true });
 const browser = await chromium.launch({
   // Uses the graphics card, also inside of WSL. Without one, each design takes half a minute.
@@ -92,7 +93,10 @@ async function drawIcons() {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(ADDRESS, { waitUntil: "networkidle" });
-  await page.addStyleTag({ content: "header .btn, section .btn, section p { display: none }" });
+  await page.addStyleTag({
+    content:
+      "header .btn, section .btn, section p { display: none } header { zoom: 1.7; padding-left: 22px }",
+  });
   await page.screenshot({ path: "public/share.jpg", type: "jpeg", quality: 88 });
 
   for (const [name, size] of [
@@ -101,7 +105,7 @@ async function drawIcons() {
   ]) {
     await page.setViewportSize({ width: size, height: size });
     await page.setContent(
-      `<body style="margin:0;background:#f9cdd8"><img src="${ADDRESS}/icon.svg" width="${size}">`,
+      `<body style="margin:0;display:grid;place-items:center;height:100vh;background:#f9cdd8"><img src="${ADDRESS}/icon.svg" width="${size * 0.7}">`,
     );
     await page.locator("img").evaluate((image) => image.decode());
     await page.screenshot({ path: `public/${name}.png` });
@@ -112,6 +116,9 @@ await Promise.all([work(), work()]);
 
 if (asked.length === 0) {
   await drawFilms();
+}
+
+if (asked.length === 0 || isIcons) {
   await drawIcons();
 }
 

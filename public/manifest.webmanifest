@@ -1,6 +1,6 @@
 {
-  "name": "Longfold",
-  "short_name": "Longfold",
+  "name": "Carousel Lab",
+  "short_name": "Carousel Lab",
   "description": "Seamless carousels for Instagram, made on your device",
   "start_url": "/create",
   "display": "standalone",

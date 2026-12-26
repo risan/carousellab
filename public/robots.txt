@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://longfold.risanb.com/sitemap-index.xml
+Sitemap: https://carousellab.risanb.com/sitemap-index.xml

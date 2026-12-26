@@ -3,8 +3,7 @@ import Head from "../components/Head.astro";
 import Wordmark from "../editor/Wordmark.vue";
 import { DESIGNS } from "../lib/designs";
 
-const SOURCE = "https://github.com/risan/longfold";
-const title = "Longfold – free seamless carousel maker for Instagram";
+const title = "Carousel Lab – free seamless carousel maker for Instagram";
 const description =
   "Turn your photos into a seamless Instagram carousel in your browser. 15 finished designs, real film looks, no account, no watermark. Your photos stay on your device.";
 const questions = [
@@ -49,7 +48,7 @@ const data = [
   {
     "@context": "https://schema.org",
     "@type": "WebApplication",
-    name: "Longfold",
+    name: "Carousel Lab",
     url: Astro.site,
     description,
     applicationCategory: "DesignApplication",
@@ -78,7 +77,9 @@ const data = [
     <header class="flex items-center justify-between gap-4 px-5 py-5 sm:px-10">
       <Wordmark />
       <a href="/create" class="btn bg-white/60 hover:bg-white">
-        Open the editor
+        <span>
+          Open<span class="max-sm:sr-only"> the editor</span>
+        </span>
       </a>
     </header>
 
@@ -89,8 +90,8 @@ const data = [
         </h1>
         <div class="grid justify-items-start gap-6">
           <p class="max-w-md text-lg leading-relaxed text-pretty">
-            Longfold turns your photos into a seamless Instagram carousel. Choose the photos, get a
-            finished design, and change what you like.
+            Carousel Lab turns your photos into a seamless Instagram carousel. Choose the photos,
+            get a finished design, and change what you like.
           </p>
           <a href="/create" class="btn btn-main h-14 px-7 text-lg">
             Make a carousel
@@ -164,8 +165,9 @@ const data = [
             One photo, five films
           </h2>
           <p class="max-w-xl text-lg text-pretty">
-            Longfold simulates real film stock, from soft portrait film to grainy black and white.
-            One film for the whole carousel makes photos from different days look like one set.
+            Carousel Lab simulates real film stock, from soft portrait film to grainy black and
+            white. One film for the whole carousel makes photos from different days look like one
+            set.
           </p>
         </div>
         <figure>
@@ -186,7 +188,7 @@ const data = [
         <ul class="grid gap-x-10 gap-y-6 text-lg sm:grid-cols-3">
           <li>
             <strong class="block">Colours that fit</strong>
-            18 hand-picked palettes, and three more that Longfold makes from the colours in your
+            18 hand-picked palettes, and three more that Carousel Lab makes from the colours in your
             photos.
           </li>
           <li>
@@ -226,7 +228,7 @@ const data = [
     </main>
 
     <footer class="flex flex-wrap gap-x-8 gap-y-3 px-5 py-10 sm:px-10">
-      <a class="underline underline-offset-4" href={SOURCE}>
+      <a class="underline underline-offset-4" href="/source.zip">
         Source code
       </a>
       <a class="underline underline-offset-4" href="/licenses.txt">
@@ -239,8 +241,8 @@ const data = [
         Film Lab
       </a>
       <p class="w-full text-sm">
-        Longfold is not connected to Instagram or to any maker of film. Their names are trademarks
-        of their owners.
+        Carousel Lab is not connected to Instagram or to any maker of film. Their names are
+        trademarks of their owners.
       </p>
     </footer>
   </body>

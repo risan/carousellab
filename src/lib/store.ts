@@ -31,7 +31,7 @@ interface Schema extends DBSchema {
 export class ConflictError extends Error {}
 
 const open = () =>
-  openDB<Schema>("longfold", 1, {
+  openDB<Schema>("carousel-lab", 1, {
     upgrade(db) {
       db.createObjectStore("projects", { keyPath: "id" });
       db.createObjectStore("photos", { keyPath: "id" }).createIndex("project", "project");

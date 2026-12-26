@@ -5,7 +5,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "astro/config";
 
 export default defineConfig({
-  site: "https://longfold.risanb.com",
+  site: "https://carousellab.risanb.com",
   output: "static",
   trailingSlash: "never",
   build: { format: "file" },

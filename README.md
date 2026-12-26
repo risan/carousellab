@@ -1,4 +1,4 @@
-# Longfold
+# Carousel Lab
 
 Turns photos into seamless carousels for Instagram, in the browser. A photo, a line or a background goes on from one
 slide to the next one.
@@ -45,7 +45,8 @@ Colours have roles (`paper`, `ink`, `accent`, `soft`), so a palette recolours ev
 
 ## Deployment
 
-Static files on Cloudflare Workers: `npm run deploy -- --profile <name>`.
+Static files on Cloudflare Workers: commit, then `npm run deploy -- --profile <name>`. The build puts the source code of
+the last commit into `source.zip`, because the GPL asks for a link to it.
 
 ## Licence
 
