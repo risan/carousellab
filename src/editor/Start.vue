@@ -12,13 +12,13 @@ const isLoading = ref(false);
 const asked = ref<string>();
 const covers = shallowRef(new Map<string, string>());
 
-const start = (files: File[]) => startProject(files, props.design);
+const start = (files: File[] | Promise<File[]>) => startProject(files, props.design);
 
 function drop(event: DragEvent): void {
   isOver.value = false;
   const files = [...(event.dataTransfer?.files ?? [])];
 
-  if (files.length > 0) {
+  if (files.length > 0 && importing.total === 0) {
     void start(files);
   }
 }
@@ -27,7 +27,7 @@ async function trySamples(): Promise<void> {
   isLoading.value = true;
 
   try {
-    await start(await loadSamples());
+    await start(loadSamples());
   } catch (error) {
     console.error(error);
     say("The sample photos could not be loaded. Check your connection.");
@@ -47,7 +47,9 @@ watch(
   (list) => {
     forget();
     covers.value = new Map(
-      list.flatMap(({ id, cover }) => (cover ? [[id, URL.createObjectURL(cover)]] : [])),
+      list.flatMap(({ id, cover }) =>
+        cover ? [[id, URL.createObjectURL(new Blob([cover]))]] : [],
+      ),
     );
   },
   { immediate: true },
@@ -105,7 +107,7 @@ onBeforeUnmount(forget);
         </template>
       </div>
 
-      <section v-if="projects.length" class="grid gap-4">
+      <section v-if="projects.length && !importing.total" class="grid gap-4">
         <h2 class="text-xl font-bold">Your carousels</h2>
         <ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="{ id, doc } in projects" :key="id" class="grid gap-2">

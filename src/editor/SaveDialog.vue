@@ -12,8 +12,13 @@ const emit = defineEmits<{ close: [] }>();
 const options = ref<ExportOptions>({ type: "jpeg", scale: 1 });
 const done = ref<number>();
 const problem = ref("");
+/** The last try failed while photos were developed on film. Without film it can still work. */
+const canSkipFilm = ref(false);
+const isPacking = ref(false);
 const files = shallowRef<File[]>([]);
-const urls = shallowRef<string[]>([]);
+/** For each slide: the address of the file, and that of a small picture of it. */
+const links = shallowRef<{ file: string; preview: string }[]>([]);
+let work: AbortController | undefined;
 const size = computed(() => {
   const { scale } = options.value;
 
@@ -25,33 +30,72 @@ const canShare = computed(
 );
 
 function forget(): void {
-  for (const url of urls.value) {
-    URL.revokeObjectURL(url);
+  work?.abort();
+  work = undefined;
+
+  for (const { file, preview } of links.value) {
+    URL.revokeObjectURL(file);
+    URL.revokeObjectURL(preview);
   }
 
-  urls.value = [];
+  links.value = [];
   files.value = [];
 }
 
-async function make(): Promise<void> {
+async function make(withFilm = true): Promise<void> {
   forget();
+  const mine = new AbortController();
+  work = mine;
   problem.value = "";
+  canSkipFilm.value = false;
   done.value = 0;
-  // A copy, so nothing changes while the slides are drawn.
+  // Copies, so nothing changes while the slides are drawn.
   const value = JSON.parse(JSON.stringify(doc.value)) as Doc;
+  const own = new Map(photos);
+
+  if (!withFilm) {
+    value.film.id = "";
+
+    for (const layer of value.layers) {
+      if (layer.type === "photo") {
+        delete layer.film;
+      }
+    }
+  }
 
   try {
     await loadFonts(value.layers.filter((layer) => layer.type === "text"));
-    const slides = await exportSlides(value, photos, options.value, (count) => {
-      done.value = count;
-    });
-    files.value = nameFiles(value.title, slides);
-    urls.value = files.value.map((file) => URL.createObjectURL(file));
+    const slides = await exportSlides(
+      value,
+      own,
+      options.value,
+      (count) => (done.value = count),
+      mine.signal,
+    );
+    files.value = nameFiles(
+      value.title,
+      slides.map(({ blob }) => blob),
+    );
+    links.value = slides.map(({ preview }, i) => ({
+      file: URL.createObjectURL(files.value[i]!),
+      preview: URL.createObjectURL(preview),
+    }));
   } catch (error) {
+    if (mine.signal.aborted) {
+      return;
+    }
+
     console.error(error);
-    problem.value = error instanceof Error ? error.message : "The slides could not be saved.";
+    canSkipFilm.value =
+      withFilm &&
+      (value.film.id !== "" || value.layers.some((layer) => layer.type === "photo" && layer.film));
+    problem.value = canSkipFilm.value
+      ? "The slides could not be made. Your browser may not be able to develop film."
+      : "The slides could not be made. Close other tabs or choose the smaller size, then try again.";
   } finally {
-    done.value = undefined;
+    if (work === mine) {
+      done.value = undefined;
+    }
   }
 }
 
@@ -64,7 +108,17 @@ async function saveAll(): Promise<void> {
     return;
   }
 
-  download(await zipFiles(files.value), `${first!.name.replace(/-\d+\.\w+$/, "")}.zip`);
+  isPacking.value = true;
+  problem.value = "";
+
+  try {
+    download(await zipFiles(files.value), `${first!.name.replace(/-\d+\.\w+$/, "")}.zip`);
+  } catch (error) {
+    console.error(error);
+    problem.value = "The ZIP file could not be made. Tap each slide above to save it.";
+  } finally {
+    isPacking.value = false;
+  }
 }
 
 async function share(): Promise<void> {
@@ -92,7 +146,7 @@ onBeforeUnmount(forget);
           <select
             id="save-size"
             v-model="options.scale"
-            class="h-11 rounded-xl border border-line bg-white px-3 text-base"
+            class="h-11 w-full rounded-xl border border-line bg-white px-3 text-base"
           >
             <option :value="1">For Instagram</option>
             <option :value="2">Double, for print</option>
@@ -103,7 +157,7 @@ onBeforeUnmount(forget);
           <select
             id="save-type"
             v-model="options.type"
-            class="h-11 rounded-xl border border-line bg-white px-3 text-base"
+            class="h-11 w-full rounded-xl border border-line bg-white px-3 text-base"
           >
             <option value="jpeg">JPEG</option>
             <option value="png">PNG</option>
@@ -117,18 +171,21 @@ onBeforeUnmount(forget);
 
       <div v-if="files.length" class="flex gap-2 overflow-x-auto pb-1" data-testid="saved">
         <a
-          v-for="(url, i) in urls"
-          :key="url"
-          :href="url"
+          v-for="({ file, preview }, i) in links"
+          :key="file"
+          :href="file"
           :download="files[i]!.name"
           class="shrink-0 text-center text-[0.8125rem] text-plum-soft"
           :title="`Save slide ${i + 1}`"
         >
-          <img :src="url" :alt="`Slide ${i + 1}`" class="mb-1 h-32 rounded-md" />
+          <img :src="preview" :alt="`Slide ${i + 1}`" class="mb-1 h-32 rounded-md" />
           {{ i + 1 }}
         </a>
       </div>
       <p v-if="problem" class="rounded-xl bg-petal p-3 text-sm" role="alert">{{ problem }}</p>
+      <button v-if="canSkipFilm" type="button" class="btn btn-soft" @click="make(false)">
+        Make them without film
+      </button>
 
       <div v-if="done !== undefined" class="grid gap-2" role="status">
         <progress class="h-2 w-full accent-tomato" :value="done" :max="doc!.slides" />
@@ -136,7 +193,7 @@ onBeforeUnmount(forget);
           >Making slide {{ Math.min(done + 1, doc!.slides) }} of {{ doc!.slides }}…</span
         >
       </div>
-      <button v-else-if="!files.length" type="button" class="btn btn-main" @click="make">
+      <button v-else-if="!files.length" type="button" class="btn btn-main" @click="make()">
         Make the slides
       </button>
       <template v-else>
@@ -148,6 +205,7 @@ onBeforeUnmount(forget);
           type="button"
           class="btn"
           :class="canShare ? 'btn-soft' : 'btn-main'"
+          :disabled="isPacking"
           @click="saveAll"
         >
           <Icon name="save" />

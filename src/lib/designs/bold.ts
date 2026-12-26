@@ -8,7 +8,7 @@ const folio = { font: "hanken", size: 30 } as const;
 function foot(k: Kit, x = 72): void {
   const page = String(k.before.slides + 1 + Math.floor(x / 1080)).padStart(2, "0");
   k.text(page, x, k.H - 56, 936, { ...folio, anchor: "bottom", align: "right" });
-  k.text(k.words.title, x, k.H - 56, 700, { ...folio, anchor: "bottom", lines: 1 });
+  k.title(x, k.H - 56, 700, { ...folio, leading: 1.25, anchor: "bottom", lines: 1 });
 }
 
 export const issue: Design = {
@@ -226,11 +226,10 @@ export const tiles: Design = {
       k.mark("flower", 130, 2 * r + r / 2 - 140, 280, 280, { color: "accent" });
       k.photo(c, 0, 2 * c, 2 * r);
       k.mark("block", c, 2 * r, 2 * c, r, { color: "ink" });
-      k.text(k.words.title, c + 44, 2 * r + 26, 2 * c - 88, {
+      k.title(c + 44, 2 * r + 26, 2 * c - 88, {
         ...tileType,
         size: r * 0.52,
         color: "paper",
-        lines: 2,
       });
       k.mark("block", 3 * c, 0, c, r, { color: "accent" });
       k.mark("disc", 3 * c + 110, r / 2 - 160, 320, 320, { color: "paper" });

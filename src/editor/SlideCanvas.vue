@@ -34,6 +34,12 @@ function draw(): void {
   });
 }
 
+// Slides that are far away give their memory back.
+watch(isNear, (near) => {
+  if (!near && canvas.value) {
+    canvas.value.width = 0;
+  }
+});
 watch([version, isNear, () => props.width, () => props.slide], () => {
   if (isNear.value && !frame) {
     frame = requestAnimationFrame(draw);

@@ -6,7 +6,7 @@ import {
   expect,
   expectFolds,
   openTool,
-  savedSlides,
+  saveSlides,
   start,
   test,
   withoutFilm,
@@ -28,16 +28,16 @@ test("saved slides have the right size and fit together at the folds", async ({ 
   await withoutFilm(page);
   await clickSlide(page, 0.5, 0.4);
   await page.getByRole("button", { name: "3 slides" }).click();
+  // Pressing it again changes nothing.
+  await page.getByRole("button", { name: "3 slides" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByLabel("Format").selectOption("png");
-  await page.getByRole("button", { name: "Make the slides" }).click();
-  await expect(page.getByTestId("saved")).toBeVisible();
-  const slides = await savedSlides(page);
+  const slides = await saveSlides(page);
 
   expect(slides).toHaveLength(3);
 
   expect(new Set(slides.map(({ size }) => size))).toEqual(new Set(["1080x1350"]));
-  await expectFolds(page);
+  expectFolds(slides);
 
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -51,16 +51,15 @@ test("saved slides have the right size and fit together at the folds", async ({ 
 
 test("a blurred background goes on over empty slides", async ({ page }) => {
   await start(page, PHOTOS.slice(0, 1), "haze");
-  const slides = page.getByTestId("stage").locator("canvas");
-  const count = await slides.count();
+  const shown = page.getByTestId("stage").locator("canvas");
+  const count = await shown.count();
   await page.getByRole("button", { name: `Add an empty slide after slide ${count}` }).click();
   await page.getByRole("button", { name: `Add an empty slide after slide ${count + 1}` }).click();
-  await expect(slides).toHaveCount(count + 2);
+  await expect(shown).toHaveCount(count + 2);
   // Right away, while the film for the screen is still being developed.
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await page.getByRole("button", { name: "Make the slides" }).click();
-  await expect(page.getByTestId("saved")).toBeVisible({ timeout: 40_000 });
-  await expectFolds(page);
+  const slides = await saveSlides(page);
+  expectFolds(slides);
 });
 
 test("stories in double size", async ({ page }) => {
@@ -70,9 +69,8 @@ test("stories in double size", async ({ page }) => {
   await page.getByRole("button", { name: "Story 9:16" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByLabel("Size").selectOption("Double, for print");
-  await page.getByRole("button", { name: "Make the slides" }).click();
-  await expect(page.getByTestId("saved")).toBeVisible();
-  expect((await savedSlides(page))[0]!.size).toBe("2160x3840");
+  const slides = await saveSlides(page);
+  expect(slides[0]!.size).toBe("2160x3840");
 });
 
 test("every design works with the same photos", async ({ page }) => {
@@ -130,7 +128,16 @@ test("moves, resizes, copies and deletes a photo, and undoes it", async ({ page 
   await page.keyboard.press("Delete");
   await expect(selection).toBeHidden();
   await page.keyboard.press("Control+z");
-  await expect(page.getByRole("button", { name: "Redo" })).toBeEnabled();
+  await clickSlide(page, 0.5, 0.4);
+  await expect(selection).toBeVisible();
+
+  // Undo right after a small step takes back that step, and redo brings it back.
+  const still = (await selection.boundingBox())!;
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Control+z");
+  await page.keyboard.press("Control+Shift+z");
+  await clickSlide(page, 0.5, 0.4);
+  expect((await selection.boundingBox())!.x).toBeGreaterThan(still.x + 10);
 });
 
 test("words can be written on the slide", async ({ page }) => {
@@ -143,6 +150,12 @@ test("words can be written on the slide", async ({ page }) => {
   await page.keyboard.type("Hello there");
   await page.keyboard.press("Escape");
   await expect(page.locator("#layer-text")).toHaveValue("Hello there");
+  // A word that is too long breaks, and does not run out of its box over a fold.
+  const before = (await page.getByTestId("selection").boundingBox())!;
+  await page.locator("#layer-text").fill("a".repeat(60));
+  await expect
+    .poll(async () => (await page.getByTestId("selection").boundingBox())!.height)
+    .toBeGreaterThan(before.height * 1.8);
   await page.getByRole("button", { name: "Shrikhand" }).click();
   await page.getByRole("button", { name: "Accent", exact: true }).click();
   await expect(page.getByRole("button", { name: "Accent", exact: true })).toHaveAttribute(
@@ -169,6 +182,72 @@ test("a project is still there after a reload, until it is deleted", async ({ pa
   await page.reload();
   await expect(page.getByRole("heading", { name: "Choose your photos" })).toBeVisible();
   await expect(page.getByText("Summer in Porto")).toBeHidden();
+});
+
+test("changes are stored by themselves", async ({ page }) => {
+  await start(page);
+  await openTool(page, "Design");
+  await page.getByLabel("Title").fill("Never closed");
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await page.getByRole("button", { name: "Open Never closed" }).click();
+  await expect(page.getByLabel("Title")).toHaveValue("Never closed");
+});
+
+test.describe("with two tabs", () => {
+  test.use({ allowed: /another tab/ });
+
+  test("an old tab does not replace newer changes", async ({ page, context }) => {
+    await start(page);
+    await openTool(page, "Design");
+    await page.getByLabel("Title").fill("First");
+    await page.waitForTimeout(1500);
+    const other = await context.newPage();
+    await other.goto("/create");
+    await other.getByRole("button", { name: "Open First" }).click();
+    await other.getByLabel("Title").fill("Second");
+    await other.getByRole("button", { name: "Back to all carousels" }).click();
+    await expect(other.getByRole("button", { name: "Open Second" })).toBeVisible();
+
+    await page.getByLabel("Title").fill("Third");
+    await expect(page.getByRole("alert")).toContainText("in another tab");
+    await page.getByRole("button", { name: "Back to all carousels" }).click();
+    await expect(page.getByTestId("stage")).toBeVisible();
+    await page.getByRole("button", { name: "Close without saving" }).click();
+    await expect(page.getByRole("button", { name: "Open Second" })).toBeVisible();
+  });
+});
+
+test.describe("without the graphics card", () => {
+  test.use({ allowed: /WebGL|graphics|film/i });
+
+  test("slides can be saved without film", async ({ page }) => {
+    await page.addInitScript(() => {
+      const { getContext } = HTMLCanvasElement.prototype;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: never) {
+        return args[0] === "webgl2" ? null : getContext.apply(this, args);
+      } as typeof getContext;
+    });
+    await start(page, PHOTOS.slice(0, 1));
+    await expect(page.getByText("You see the plain photos.")).toBeVisible();
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Make the slides" }).click();
+    await page.getByRole("button", { name: "Make them without film" }).click();
+    await expect(page.getByTestId("saved")).toBeVisible();
+  });
+});
+
+test("photos can change places, and the frames stay", async ({ page }) => {
+  await start(page, PHOTOS, "scrapbook");
+  await openTool(page, "Photos");
+  const names = () =>
+    page
+      .getByRole("button", { name: /^Photo \d/ })
+      .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")!.slice(9)));
+  const [first, second, third] = await names();
+  await page.getByRole("button", { name: /^Photo 1/ }).click();
+  await page.getByRole("button", { name: "Later" }).click();
+  expect(await names()).toEqual([second, first, third]);
 });
 
 test("new photos keep changes that were made by hand", async ({ page }) => {
@@ -200,7 +279,7 @@ test("develops a photo on film", async ({ page }) => {
 
 test.describe("files from a phone", () => {
   // The console names the file that is no photo.
-  test.use({ allowed: /helpers|decode|could not|picture|photo/i });
+  test.use({ allowed: /could not be decoded|no photo|not supported|picture|photo/i });
 
   test("opens HEIC, and says when a file is no photo", async ({ page }) => {
     await start(page, ["tests/e2e/photos/phone.heic", "tests/e2e/helpers.ts"]);

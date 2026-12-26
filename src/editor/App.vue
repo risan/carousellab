@@ -9,7 +9,7 @@ const design = new URLSearchParams(location.search).get("design") ?? undefined;
 
 const onHide = () => {
   if (document.visibilityState === "hidden") {
-    saveNow();
+    void saveNow();
   }
 };
 onMounted(() => {

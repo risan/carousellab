@@ -1,4 +1,5 @@
-import { zip } from "fflate";
+import { Zip, ZipPassThrough } from "fflate";
+import { toBlob } from "./canvas";
 import { PREVIEW, developPhoto } from "./darkroom";
 import { WIDTH, heightOf } from "./formats";
 import { innerRect } from "./frames";
@@ -29,13 +30,20 @@ const isOn = (layer: PhotoLayer, slide: number) => {
   return x < (slide + 1) * WIDTH && x + w > slide * WIDTH;
 };
 
+export interface Slide {
+  blob: Blob;
+  /** A small JPEG to show on the screen. All slides in full size would fill the memory of a phone. */
+  preview: Blob;
+}
+
 /** Draws all slides in full size, one after the other. Large photos only stay in memory while a slide needs them. */
 export async function exportSlides(
   doc: Doc,
-  photos: Map<string, Photo>,
+  photos: ReadonlyMap<string, Photo>,
   { type, scale }: ExportOptions,
   onProgress: (done: number) => void,
-): Promise<Blob[]> {
+  signal: AbortSignal,
+): Promise<Slide[]> {
   const layers = doc.layers.filter((layer) => layer.type === "photo");
   const sides = new Map<string, number>();
 
@@ -48,13 +56,20 @@ export async function exportSlides(
     }
   }
 
-  const make = (photo: Photo, film: string, side: number) =>
-    film ? developPhoto(photo.blob, photo.meta.id, film, doc.film, side) : decode(photo.blob, side);
+  const make = async (photo: Photo, film: string, side: number) => {
+    signal.throwIfAborted();
+
+    return film
+      ? developPhoto(photo.blob, photo.meta.id, film, doc.film, side)
+      : decode(photo.blob, side);
+  };
   const first = doc.backdrop === "blur" && photos.get(doc.photos[0]!);
   // Made once. With another picture halfway, the background would not go on from slide to slide.
   const backdrop = first ? await make(first, doc.film.id, PREVIEW) : undefined;
   const ready = new Map<string, ImageBitmap>();
-  const slides: Blob[] = [];
+  const slides: Slide[] = [];
+  const canvas = document.createElement("canvas");
+  const small = document.createElement("canvas");
 
   try {
     for (let slide = 0; slide < doc.slides; slide++) {
@@ -72,14 +87,12 @@ export async function exportSlides(
       for (const [key, layer] of here) {
         const photo = layer.photo && photos.get(layer.photo);
 
-        if (!photo || ready.has(key)) {
-          continue;
+        if (photo && !ready.has(key)) {
+          ready.set(key, await make(photo, filmOf(doc, layer), Math.ceil(sides.get(key)!)));
         }
-
-        ready.set(key, await make(photo, filmOf(doc, layer), Math.ceil(sides.get(key)!)));
       }
 
-      const canvas = document.createElement("canvas");
+      // A new size also makes the canvas empty.
       canvas.width = WIDTH * scale;
       canvas.height = heightOf(doc) * scale;
       const context = canvas.getContext("2d", { alpha: false });
@@ -94,11 +107,22 @@ export async function exportSlides(
         { get: (photo, film) => ready.get(`${photo}|${film}`), small: () => backdrop },
         { from: slide, scale },
       );
-      slides.push(await toBlob(canvas, type));
-      canvas.width = 0;
+      small.width = 240;
+      small.height = Math.round((240 * canvas.height) / canvas.width);
+      const smallContext = small.getContext("2d")!;
+      smallContext.imageSmoothingQuality = "high";
+      smallContext.drawImage(canvas, 0, 0, small.width, small.height);
+      slides.push({
+        blob: await toBlob(canvas, type),
+        preview: await toBlob(small, "jpeg", 0.85),
+      });
+      signal.throwIfAborted();
       onProgress(slide + 1);
     }
   } finally {
+    // Safari keeps the memory of a canvas for a long time, unless it has no size.
+    canvas.width = 0;
+    small.width = 0;
     backdrop?.close();
 
     for (const bitmap of ready.values()) {
@@ -107,21 +131,6 @@ export async function exportSlides(
   }
 
   return slides;
-}
-
-export function toBlob(
-  canvas: HTMLCanvasElement,
-  type: "jpeg" | "png",
-  quality = 0.95,
-): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) =>
-        blob ? resolve(blob) : reject(new Error("The browser could not save the picture.")),
-      `image/${type}`,
-      quality,
-    );
-  });
 }
 
 /** File names that sort in the order of the slides on every device. */
@@ -143,21 +152,27 @@ export function nameFiles(title: string, slides: Blob[]): File[] {
   });
 }
 
+/** Puts the files into one, reading them one at a time. Pictures are packed already, so they are only stored. */
 export async function zipFiles(files: File[]): Promise<Blob> {
-  const entries = await Promise.all(
-    files.map(async (file) => [file.name, new Uint8Array(await file.arrayBuffer())] as const),
-  );
+  const parts: Blob[] = [];
+  const zip = new Zip((error, data) => {
+    if (error) {
+      throw error;
+    }
 
-  return new Promise((resolve, reject) => {
-    // Pictures are packed already, so packing them again only takes time.
-    zip(Object.fromEntries(entries), { level: 0 }, (error, data) => {
-      if (error) {
-        reject(error);
-      } else {
-        resolve(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
-      }
-    });
+    // As a blob, the browser can keep it on the disk.
+    parts.push(new Blob([data as Uint8Array<ArrayBuffer>]));
   });
+
+  for (const file of files) {
+    const entry = new ZipPassThrough(file.name);
+    zip.add(entry);
+    entry.push(new Uint8Array(await file.arrayBuffer()), true);
+  }
+
+  zip.end();
+
+  return new Blob(parts, { type: "application/zip" });
 }
 
 export function download(blob: Blob, name: string): void {

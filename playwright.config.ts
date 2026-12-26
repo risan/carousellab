@@ -12,10 +12,19 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: `http://localhost:${PORT}`,
-    ...devices["Desktop Chrome"],
-    // Film needs WebGL 2, also on computers without a graphics card.
-    launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
   },
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: "safari.spec.ts",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Film needs WebGL 2, also on computers without a graphics card.
+        launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] },
+      },
+    },
+    { name: "webkit", testMatch: "safari.spec.ts", use: devices["iPhone 14"] },
+  ],
   webServer: {
     // Without --ignore-lock, Astro goes to the background when an agent starts it, and Playwright sees it end.
     command: `npx astro preview --port ${PORT} --ignore-lock`,

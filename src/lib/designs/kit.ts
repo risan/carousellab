@@ -134,15 +134,13 @@ export class Kit {
       caps: false,
       anchor: "top",
       lines: 0,
-      // Small repeats of the title follow the title field too.
-      ...(text === this.words.title && { role: "title" as const }),
       ...options,
     });
   }
 
   /** Shrinks to fit, because people write titles of any length. */
   title(x: number, y: number, w: number, options: TextOptions): void {
-    this.text(this.words.title, x, y, w, { leading: 1, lines: 2, ...options });
+    this.text(this.words.title, x, y, w, { role: "title", leading: 1, lines: 2, ...options });
   }
 
   mark(

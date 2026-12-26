@@ -16,44 +16,50 @@ const some = (count: number) =>
   Array.from({ length: count }, (_, i) => photo(`photo-${i}`, SHAPES[(i * 3) % 4]!));
 
 describe.each(DESIGNS)("$name", (design) => {
-  test.each([1, 2, 3, 4, 5, 9, 14, 30])("gives each of %i photos one place", (count) => {
-    const photos = some(count);
+  test.each(Array.from({ length: 40 }, (_, i) => i + 1))(
+    "gives each of %i photos one place",
+    (count) => {
+      const photos = some(count);
 
-    for (const format of Object.keys(FORMATS) as FormatId[]) {
-      for (const seed of [1, 2, 3]) {
-        const words = { title: "Lisbon", when: "May 2026" };
-        const { slides, layers, used } = plan({ design, photos, words, format, seed });
-        const shown = layers.flatMap((layer) => (layer.type === "photo" ? [layer] : []));
+      for (const format of Object.keys(FORMATS) as FormatId[]) {
+        for (const seed of [1, 2, 3]) {
+          const words = { title: "Lisbon", when: "May 2026" };
+          const { slides, layers, used } = plan({ design, photos, words, format, seed });
+          const shown = layers.flatMap((layer) => (layer.type === "photo" ? [layer] : []));
 
-        expect(used).toBe(count);
-        expect(shown.map((layer) => layer.photo).toSorted()).toEqual(
-          photos.map(({ id }) => id).toSorted(),
-        );
-        expect(slides).toBeLessThanOrEqual(MAX_SLIDES);
-
-        for (const { x, y, w, h } of shown) {
-          expect(x + w / 2).toBeGreaterThan(0);
-          expect(x + w / 2).toBeLessThan(slides * WIDTH);
-          expect(y + h / 2).toBeGreaterThan(0);
-          expect(y + h / 2).toBeLessThan(FORMATS[format].height);
-        }
-
-        // No slide without a photo or words.
-        for (let slide = 0; slide < slides; slide++) {
-          const here = layers.some(
-            ({ type, x, w }) =>
-              type !== "mark" && x < (slide + 1) * WIDTH - 40 && x + w > slide * WIDTH + 40,
+          expect(used).toBe(count);
+          expect(shown.map((layer) => layer.photo).toSorted()).toEqual(
+            photos.map(({ id }) => id).toSorted(),
           );
-          expect(here, `slide ${slide + 1} of ${slides} (${format}, ${seed})`).toBe(true);
-        }
+          expect(slides).toBeLessThanOrEqual(MAX_SLIDES);
 
-        for (const layer of layers) {
-          expect(Number.isFinite(layer.x + layer.y + layer.w + layer.rot)).toBe(true);
-          expect(layer.type !== "text" || layer.font in FONTS).toBe(true);
+          for (const { x, y, w, h } of shown) {
+            expect(x + w / 2).toBeGreaterThan(0);
+            expect(x + w / 2).toBeLessThan(slides * WIDTH);
+            expect(y + h / 2).toBeGreaterThan(0);
+            expect(y + h / 2).toBeLessThan(FORMATS[format].height);
+          }
+
+          // No slide without a photo or words.
+          for (let slide = 0; slide < slides; slide++) {
+            const here = layers.some(
+              ({ type, x, w }) =>
+                type !== "mark" && x < (slide + 1) * WIDTH - 40 && x + w > slide * WIDTH + 40,
+            );
+            expect(here, `slide ${slide + 1} of ${slides} (${format}, ${seed})`).toBe(true);
+          }
+
+          for (const layer of layers) {
+            expect(layer.type !== "text" || layer.role !== "title" || layer.text === "Lisbon").toBe(
+              true,
+            );
+            expect(Number.isFinite(layer.x + layer.y + layer.w + layer.rot)).toBe(true);
+            expect(layer.type !== "text" || layer.font in FONTS).toBe(true);
+          }
         }
       }
-    }
-  });
+    },
+  );
 
   test("uses a film that the list has", () => {
     expect(["", ...FAVORITES.map(({ id }) => id)]).toContain(design.film);

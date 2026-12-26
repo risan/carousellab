@@ -5,9 +5,9 @@ import type { FilmChoice } from "./types";
 
 type Look = Pick<FilmChoice, "strength" | "grain">;
 
-/** Enough for a sharp preview, and small enough for a phone with many photos. */
-export const PREVIEW = 1400;
-/** How many pictures stay in memory. Each one is about 5 MB. */
+/** The long side of pictures for the screen. Phones have small screens, and little memory for a page. */
+export const PREVIEW = globalThis.matchMedia?.("(pointer: coarse)").matches ? 1000 : 1400;
+/** How many pictures stay in memory. Each one is 3 to 6 MB. */
 const KEPT = 70;
 
 const keyOf = (photo: string, film: string, { strength, grain }: Look) =>
@@ -76,12 +76,16 @@ export class Darkroom {
     return this.get(photo, "", look);
   }
 
-  private want(photo: string, film: string, look: Look, key: string): void {
+  private want(photo: string, film: string, { strength, grain }: Look, key: string): void {
     const blob = this.blobOf(photo);
 
     if (!blob || this.jobs.has(key) || this.broken.has(key)) {
       return;
     }
+
+    // The settings can change before this job has its turn, but its name stays.
+    const look = { strength, grain };
+    const { round } = this;
 
     // While a slider moves, only the last position counts.
     if (film) {
@@ -99,13 +103,23 @@ export class Darkroom {
           const picture = film
             ? await developPhoto(blob, photo, film, look, PREVIEW)
             : await decode(blob, PREVIEW);
+
+          if (round !== this.round) {
+            picture.close();
+
+            return;
+          }
+
           this.pictures.set(key, picture);
           this.tidy();
           this.onPicture();
         } catch (error) {
           console.error(error);
-          this.broken.add(key);
-          this.progress.failed ||= Boolean(film);
+
+          if (round === this.round) {
+            this.broken.add(key);
+            this.progress.failed ||= Boolean(film);
+          }
         }
       },
     });
@@ -113,14 +127,16 @@ export class Darkroom {
     queueMicrotask(() => this.work());
   }
 
-  private started = new Set<string>();
+  private readonly started = new Set<string>();
+  /** Goes up with every project, so work for the one before is thrown away. */
+  private round = 0;
 
   private work(): void {
     for (const [key, job] of this.jobs) {
       const lane = job.film ? "film" : "plain";
 
       // The graphics card develops one photo at a time.
-      if (this.started.has(key) || this.running[lane] >= (job.film ? 1 : 3)) {
+      if (this.started.has(key) || this.running[lane] >= (job.film ? 1 : 2)) {
         continue;
       }
 
@@ -128,8 +144,13 @@ export class Darkroom {
       this.running[lane]++;
       void job.run().finally(() => {
         this.running[lane]--;
-        this.started.delete(key);
-        this.jobs.delete(key);
+
+        // Another project, or newer work, can have the same name by now.
+        if (this.jobs.get(key) === job) {
+          this.started.delete(key);
+          this.jobs.delete(key);
+        }
+
         this.count();
         this.work();
       });
@@ -151,8 +172,22 @@ export class Darkroom {
     }
   }
 
+  /** Drops the work that did not start, for when another film was chosen. What is still needed is asked for again. */
+  skipWaiting(): void {
+    for (const key of this.jobs.keys()) {
+      if (!this.started.has(key)) {
+        this.jobs.delete(key);
+      }
+    }
+
+    this.count();
+    this.onPicture();
+  }
+
   /** Forgets everything of the project that was open. */
   clear(): void {
+    this.round++;
+    this.started.clear();
     for (const picture of this.pictures.values()) {
       picture.close();
     }

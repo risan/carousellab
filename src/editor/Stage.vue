@@ -21,6 +21,7 @@ import SlideCanvas from "./SlideCanvas.vue";
 import {
   addSlide,
   commit,
+  commitSoon,
   doc,
   middleSlide,
   photos,
@@ -47,7 +48,7 @@ const height = computed(() => heightOf(doc.value!));
 const slideWidth = computed(() => {
   const byHeight = ((area.value.h - 84) * WIDTH) / height.value;
 
-  return Math.max(120, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
+  return Math.max(80, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
 });
 const scale = computed(() => slideWidth.value / WIDTH);
 
@@ -181,6 +182,7 @@ function follow(event: PointerEvent, move: (event: PointerEvent) => void, end?: 
 
 function startMove(event: PointerEvent, layer: Layer): void {
   const start = toBoard(event);
+  let before = start;
   const from = { x: layer.x, y: layer.y };
   const lines = snapLines(layer);
   const tape = tapeOn(layer).map((mark) => ({ mark, x: mark.x - layer.x, y: mark.y - layer.y }));
@@ -201,7 +203,8 @@ function startMove(event: PointerEvent, layer: Layer): void {
     moved = true;
 
     if (adjusting.value && layer.type === "photo") {
-      pan(layer, next.movementX / scale.value, next.movementY / scale.value);
+      pan(layer, now.x - before.x, now.y - before.y);
+      before = now;
 
       return;
     }
@@ -387,14 +390,21 @@ function onBoxDown(event: PointerEvent): void {
     startPinch(layer);
   }
 
+  const track = (next: PointerEvent) => {
+    if (fingers.has(next.pointerId)) {
+      fingers.set(next.pointerId, next);
+    }
+  };
   const lift = (last: PointerEvent) => {
     if (last.pointerId === event.pointerId) {
+      window.removeEventListener("pointermove", track);
       fingers.delete(event.pointerId);
       isPinching &&= fingers.size > 0;
       window.removeEventListener("pointerup", lift);
       window.removeEventListener("pointercancel", lift);
     }
   };
+  window.addEventListener("pointermove", track);
   window.addEventListener("pointerup", lift);
   window.addEventListener("pointercancel", lift);
 }
@@ -411,12 +421,7 @@ function startPinch(layer: Layer): void {
   const size = layer.type === "text" ? layoutText(layer).size : 0;
   const zoom = layer.type === "photo" ? layer.zoom : 1;
 
-  const move = (event: PointerEvent) => {
-    if (!fingers.has(event.pointerId)) {
-      return;
-    }
-
-    fingers.set(event.pointerId, event);
+  const move = () => {
     const now = [...fingers.values()];
 
     if (now.length < 2) {
@@ -448,15 +453,19 @@ function startPinch(layer: Layer): void {
     window.removeEventListener("pointercancel", stop);
     commit();
   };
-  // Runs after the move of one finger, so its result counts.
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", stop);
   window.addEventListener("pointercancel", stop);
 }
 
-/** The second finger often lands next to a small layer. */
-function onSecondFinger(event: PointerEvent): void {
-  if (event.pointerType === "touch" && fingers.size === 1) {
+/** Safari does not say in a click whether it came from a finger, so the event before it is asked. */
+let isTouch = false;
+
+function onAnyDown(event: PointerEvent): void {
+  isTouch = event.pointerType === "touch";
+
+  // The second finger often lands next to a small layer.
+  if (isTouch && fingers.size === 1) {
     event.stopPropagation();
     onBoxDown(event);
   }
@@ -478,23 +487,20 @@ function onBoardDown(event: PointerEvent): void {
 
 /** With a finger, only a tap selects. A swipe scrolls. */
 function onBoardClick(event: MouseEvent): void {
-  if ((event as PointerEvent).pointerType === "touch") {
+  if (isTouch) {
     const point = toBoard(event);
     selectedId.value = layerAt(doc.value!.layers, point.x, point.y)?.id;
   }
 }
 
-async function onDouble(event: MouseEvent): Promise<void> {
+async function onDouble(): Promise<void> {
   const layer = selected.value;
 
   if (layer?.type === "photo") {
     adjusting.value = !adjusting.value;
   } else if (layer?.type === "text") {
     // Phones zoom into small text fields, so there the field in the panel is used.
-    if (
-      (event as PointerEvent).pointerType === "touch" ||
-      matchMedia("(pointer: coarse)").matches
-    ) {
+    if (isTouch) {
       emit("editText");
 
       return;
@@ -530,6 +536,7 @@ function onWheel(event: WheelEvent): void {
     event.preventDefault();
     const layer = selected.value;
     layer.zoom = Math.min(4, Math.max(1, layer.zoom * Math.exp(-event.deltaY / 500)));
+    commitSoon();
   } else if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     // A mouse wheel only turns up and down, but the carousel goes sideways.
     event.preventDefault();
@@ -538,7 +545,11 @@ function onWheel(event: WheelEvent): void {
 }
 
 function onScroll(): void {
-  const { scrollLeft, clientWidth } = scroller.value!;
+  if (!scroller.value || !doc.value) {
+    return;
+  }
+
+  const { scrollLeft, clientWidth } = scroller.value;
   const middle = scrollLeft + clientWidth / 2 - board.value!.offsetLeft;
   middleSlide.value = Math.min(
     doc.value!.slides - 1,
@@ -554,6 +565,8 @@ watch(
   () => doc.value?.id,
   () => scroller.value?.scrollTo({ left: 0 }),
 );
+// A new size of the slides moves another one into the middle, without a scroll event.
+watch([slideWidth, () => doc.value?.slides], () => nextTick(onScroll));
 
 let sizes: ResizeObserver | undefined;
 onMounted(() => {
@@ -569,10 +582,10 @@ onBeforeUnmount(() => sizes?.disconnect());
 <template>
   <div
     ref="scroller"
-    class="relative flex overflow-x-auto overflow-y-hidden bg-stage"
+    class="relative flex overflow-auto bg-stage"
     data-testid="stage"
     @scroll.passive="onScroll"
-    @pointerdown.capture="onSecondFinger"
+    @pointerdown.capture="onAnyDown"
     @pointerdown.self="selectedId = undefined"
   >
     <div class="m-auto px-[max(1.25rem,6vw)]" @pointerdown.self="selectedId = undefined">

@@ -12,4 +12,4 @@ export function random(seed: number): () => number {
   };
 }
 
-export const newId = (): string => crypto.randomUUID().slice(0, 8);
+export const newId = (): string => crypto.randomUUID();

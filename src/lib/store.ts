@@ -1,17 +1,34 @@
 import { openDB, type DBSchema } from "idb";
 import type { Photo } from "./photos";
-import type { Doc } from "./types";
+import { newId } from "./random";
+import type { Doc, PhotoMeta } from "./types";
 
-interface Schema extends DBSchema {
-  projects: { key: string; value: { id: string; doc: Doc; cover?: Blob } };
-  photos: {
-    key: string;
-    value: Photo & { id: string; project: string };
-    indexes: { project: string };
-  };
+export interface Project {
+  id: string;
+  doc: Doc;
+  /** Changes with every save. Whoever does not know the newest one has an old version of the project. */
+  stamp: string;
+  /** A JPEG. */
+  cover?: ArrayBuffer;
 }
 
-export type Project = Schema["projects"]["value"];
+/** Pictures are stored as plain bytes, because Safari often fails to store a blob. */
+interface StoredPhoto {
+  id: string;
+  project: string;
+  meta: PhotoMeta;
+  type: string;
+  photo: ArrayBuffer;
+  thumb: ArrayBuffer;
+}
+
+interface Schema extends DBSchema {
+  projects: { key: string; value: Project };
+  photos: { key: string; value: StoredPhoto; indexes: { project: string } };
+}
+
+/** Another tab has changed or deleted the project. */
+export class ConflictError extends Error {}
 
 const open = () =>
   openDB<Schema>("longfold", 1, {
@@ -19,31 +36,135 @@ const open = () =>
       db.createObjectStore("projects", { keyPath: "id" });
       db.createObjectStore("photos", { keyPath: "id" }).createIndex("project", "project");
     },
+    // Safari sometimes closes it while the page is in the background.
+    terminated: () => (connection = undefined),
   });
 
 let connection: ReturnType<typeof open> | undefined;
-const db = () => (connection ??= open());
+
+async function db() {
+  connection ??= open();
+
+  try {
+    return await connection;
+  } catch (error) {
+    // So the next try can work.
+    connection = undefined;
+
+    throw error;
+  }
+}
 
 export async function listProjects(): Promise<Project[]> {
-  const all = await (await db()).getAll("projects");
+  const transaction = (await db()).transaction(["projects", "photos"], "readwrite");
+  const all = await transaction.objectStore("projects").getAll();
+  const ids = new Set(all.map(({ id }) => id));
+
+  // Photos come before their project, so a page that was closed in between leaves some behind.
+  for await (const cursor of transaction.objectStore("photos").index("project").iterate()) {
+    if (!ids.has(cursor.key)) {
+      await cursor.delete();
+    }
+  }
+
+  await transaction.done;
 
   return all.toSorted((a, b) => b.doc.updated - a.doc.updated);
 }
 
-export async function saveProject(doc: Doc, cover?: Blob): Promise<void> {
-  await (await db()).put("projects", { id: doc.id, doc, ...(cover && { cover }) });
+/** Stores the photos of a project that are not there yet, one at a time, because all of them need much memory. */
+async function savePhotos(doc: Doc, photos: ReadonlyMap<string, Photo>): Promise<void> {
+  const keys = new Set(await (await db()).getAllKeysFromIndex("photos", "project", doc.id));
+
+  for (const id of doc.photos) {
+    const photo = photos.get(id);
+
+    if (photo && !keys.has(id)) {
+      const { meta, blob, thumb } = photo;
+      await (
+        await db()
+      ).put("photos", {
+        id,
+        project: doc.id,
+        meta,
+        type: blob.type,
+        photo: await blob.arrayBuffer(),
+        thumb: await thumb.arrayBuffer(),
+      });
+    }
+  }
 }
 
-export async function savePhotos(project: string, photos: Photo[]): Promise<void> {
-  const transaction = (await db()).transaction("photos", "readwrite");
-  await Promise.all([
-    ...photos.map((photo) => transaction.store.put({ ...photo, id: photo.meta.id, project })),
-    transaction.done,
-  ]);
+/**
+ * Saves a project after all of its photos, so a project never misses one. `known` is the stamp of the version that was
+ * changed, and is missing for a new project. Returns the new stamp.
+ */
+export async function saveProject(
+  doc: Doc,
+  photos: ReadonlyMap<string, Photo>,
+  known?: string,
+): Promise<string> {
+  await savePhotos(doc, photos);
+  const transaction = (await db()).transaction(["projects", "photos"], "readwrite");
+  // A failed write also ends the transaction, and that is reported below.
+  const { done } = transaction;
+  done.catch(() => {});
+  const before = await transaction.objectStore("projects").get(doc.id);
+
+  if (before?.stamp !== known) {
+    throw new ConflictError("The project was changed in another tab.");
+  }
+
+  const keys = await transaction.objectStore("photos").index("project").getAllKeys(doc.id);
+
+  // Another tab can clean up at the same moment.
+  if (doc.photos.some((id) => photos.has(id) && !keys.includes(id))) {
+    return saveProject(doc, photos, known);
+  }
+
+  const stamp = newId();
+  await transaction.objectStore("projects").put({ ...before, id: doc.id, doc, stamp });
+  await done;
+
+  return stamp;
 }
 
-export async function loadPhotos(project: string): Promise<Photo[]> {
-  return (await db()).getAllFromIndex("photos", "project", project);
+/** The picture for the list of projects. It is not worth a problem, so a newer version of the project wins. */
+export async function saveCover(id: string, stamp: string, picture: Blob): Promise<void> {
+  const cover = await picture.arrayBuffer();
+  const transaction = (await db()).transaction("projects", "readwrite");
+  const project = await transaction.store.get(id);
+
+  if (project?.stamp === stamp) {
+    await transaction.store.put({ ...project, cover });
+  }
+
+  await transaction.done;
+}
+
+/** The newest version of a project with its photos. Photos that it no longer uses are deleted. */
+export async function loadProject(
+  id: string,
+): Promise<{ project: Project; photos: Photo[] } | undefined> {
+  const transaction = (await db()).transaction(["projects", "photos"], "readwrite");
+  const project = await transaction.objectStore("projects").get(id);
+  const photos: Photo[] = [];
+
+  // One at a time, because each one is large.
+  for await (const cursor of transaction.objectStore("photos").index("project").iterate(id)) {
+    const { meta, type, photo, thumb } = cursor.value;
+
+    if (project?.doc.photos.includes(meta.id)) {
+      const blob = new Blob([photo], { type });
+      photos.push({ meta, blob, thumb: new Blob([thumb], { type: "image/jpeg" }) });
+    } else {
+      await cursor.delete();
+    }
+  }
+
+  await transaction.done;
+
+  return project && { project, photos };
 }
 
 /** The project and its photos go together, so no photo stays behind without a project. */

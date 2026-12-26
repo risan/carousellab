@@ -1,7 +1,7 @@
 // For example /showcase?design=gallery&seed=2&format=square&photos=14&film=1&scale=0.3
 import { Darkroom } from "../src/lib/darkroom";
 import { designOf, plan, whenOf } from "../src/lib/designs";
-import { toBlob } from "../src/lib/export";
+import { toBlob } from "../src/lib/canvas";
 import { loadFonts } from "../src/lib/fonts";
 import { WIDTH, heightOf } from "../src/lib/formats";
 import { PALETTES, type PaletteId } from "../src/lib/palettes";

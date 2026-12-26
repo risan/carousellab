@@ -2,6 +2,19 @@
 @import "@fontsource-variable/instrument-sans/wght.css";
 @import "@fontsource-variable/anybody/wdth.css";
 
+/* The tools stand next to the slides on wide screens, and on a phone that lies on its side. */
+@custom-variant side {
+  @media (width >= 48rem), (orientation: landscape) and (height < 32rem) {
+    @slot;
+  }
+}
+
+@custom-variant not-side {
+  @media (width < 48rem) and (orientation: portrait), (width < 48rem) and (height >= 32rem) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --font-wide: "Anybody Variable", "Instrument Sans Variable", sans-serif;

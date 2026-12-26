@@ -1,3 +1,4 @@
+import { toBlob } from "./canvas";
 import { mainColors } from "./color";
 import { newId } from "./random";
 import type { PhotoMeta } from "./types";
@@ -5,6 +6,8 @@ import type { PhotoMeta } from "./types";
 export interface Photo {
   meta: PhotoMeta;
   blob: Blob;
+  /** A small JPEG for lists. Decoding all large photos for a list would take too much memory. */
+  thumb: Blob;
 }
 
 /** What browsers can draw themselves. Other files go through the decoders of Film Lab first. */
@@ -81,6 +84,13 @@ export function look(
   };
 }
 
+/** The size of the small picture. */
+export function thumbSize({ w, h }: Pick<PhotoMeta, "w" | "h">): { width: number; height: number } {
+  const scale = Math.min(1, 260 / Math.max(w, h));
+
+  return { width: Math.max(1, Math.round(w * scale)), height: Math.max(1, Math.round(h * scale)) };
+}
+
 /** Reads one photo. It fails for a file that is no picture. */
 export async function readPhoto(file: File): Promise<Photo> {
   const [{ blob, bitmap }, date] = await Promise.all([readable(file), dayOf(file)]);
@@ -94,10 +104,14 @@ export async function readPhoto(file: File): Promise<Photo> {
   context.drawImage(bitmap, 0, 0, SIZE, SIZE);
   const { data } = context.getImageData(0, 0, SIZE, SIZE);
   const { width: w, height: h } = bitmap;
+  Object.assign(canvas, thumbSize({ w, h }));
+  context.imageSmoothingQuality = "high";
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
 
   return {
     blob,
+    thumb: await toBlob(canvas, "jpeg", 0.85),
     meta: { id: newId(), name: file.name, w, h, ...(date && { date }), ...look(data) },
   };
 }

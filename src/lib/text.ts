@@ -24,6 +24,19 @@ function widthOf(context: Context, text: string, tracking: number): number {
   return context.measureText(text).width + tracking * [...text].length;
 }
 
+/** The longest start of a word that fits, but at least one letter. */
+function piece(word: string, width: number, measure: (text: string) => number): string {
+  const letters = [...word];
+  let count = 1;
+
+  while (count < letters.length && measure(letters.slice(0, count + 1).join("")) <= width) {
+    count++;
+  }
+
+  return letters.slice(0, count).join("");
+}
+
+/** Words that are longer than a line break inside. Otherwise they would run out of their box and over a fold. */
 function wrap(
   text: string,
   width: number,
@@ -35,17 +48,26 @@ function wrap(
   for (const paragraph of text.split("\n")) {
     let line = "";
 
-    for (const word of paragraph.split(" ")) {
+    for (let word of paragraph.split(" ")) {
       const longer = line ? `${line} ${word}` : word;
 
-      if (line && measure(longer) > width) {
-        lines.push(line);
-        line = word;
-      } else {
+      if (measure(longer) <= width) {
         line = longer;
+        continue;
       }
 
-      fits &&= measure(line) <= width;
+      if (line) {
+        lines.push(line);
+      }
+
+      while (measure(word) > width && [...word].length > 1) {
+        const start = piece(word, width, measure);
+        lines.push(start);
+        word = word.slice(start.length);
+        fits = false;
+      }
+
+      line = word;
     }
 
     lines.push(line);

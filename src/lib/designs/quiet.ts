@@ -257,6 +257,11 @@ export const longview: Design = {
       k.photo(0, 0, 1080, k.H / 2 - 12);
       k.photo(0, k.H / 2 + 12, 1080, k.H / 2 - 12);
     }),
+    spread(1, 3, (k) => {
+      k.photo(0, 0, 528, k.H);
+      k.photo(552, 0, 528, k.H / 2 - 12);
+      k.photo(552, k.H / 2 + 12, 528, k.H / 2 - 12);
+    }),
     spread(2, 4, (k) => {
       k.photo(0, 0, 628, k.H);
       k.photo(652, 0, 856, k.H * 0.42);

@@ -2,12 +2,12 @@
 import { computed, ref } from "vue";
 import AddPhotos from "./AddPhotos.vue";
 import Icon from "./Icon.vue";
-import { addPhotos, doc, movePhoto, photos, removePhoto } from "./state";
+import { addPhotos, doc, movePhoto, photoOrder, photos, removePhoto } from "./state";
 import Thumb from "./Thumb.vue";
 
 const chosen = ref<string>();
 const dragged = ref<number>();
-const place = computed(() => doc.value!.photos.indexOf(chosen.value ?? ""));
+const place = computed(() => photoOrder.value.indexOf(chosen.value ?? ""));
 
 const isShown = (id: string) =>
   doc.value!.layers.some((layer) => layer.type === "photo" && layer.photo === id);
@@ -34,7 +34,7 @@ function drop(to: number): void {
 
     <div class="grid grid-cols-3 gap-2.5">
       <button
-        v-for="(id, i) in doc!.photos"
+        v-for="(id, i) in photoOrder"
         :key="id"
         type="button"
         class="choice relative aspect-square"
@@ -70,7 +70,7 @@ function drop(to: number): void {
       <button
         type="button"
         class="btn btn-soft"
-        :disabled="place === doc!.photos.length - 1"
+        :disabled="place === photoOrder.length - 1"
         @click="movePhoto(place, place + 1)"
       >
         Later
@@ -79,7 +79,7 @@ function drop(to: number): void {
       <button
         type="button"
         class="btn btn-soft"
-        :disabled="doc!.photos.length === 1"
+        :disabled="photoOrder.length === 1"
         @click="removePhoto(chosen!)"
       >
         <Icon name="trash" />

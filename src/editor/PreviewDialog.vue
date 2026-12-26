@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
 import { heightOf, WIDTH } from "../lib/formats";
 import Dialog from "./Dialog.vue";
 import Icon from "./Icon.vue";
@@ -21,7 +21,23 @@ function go(by: number): void {
   strip.value!.scrollTo({ left: (slide.value + by) * width.value, behavior: "smooth" });
 }
 
-onMounted(() => (width.value = Math.floor(strip.value!.clientWidth)));
+let sizes: ResizeObserver | undefined;
+onMounted(() => {
+  sizes = new ResizeObserver(async () => {
+    const now = strip.value?.clientWidth;
+
+    // It has no width while the profile is shown.
+    if (now && now !== width.value) {
+      const { value } = slide;
+      width.value = now;
+      await nextTick();
+      // The same slide as before the phone was turned.
+      strip.value!.scrollLeft = value * now;
+    }
+  });
+  sizes.observe(strip.value!);
+});
+onBeforeUnmount(() => sizes?.disconnect());
 </script>
 
 <template>

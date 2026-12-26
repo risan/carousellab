@@ -48,5 +48,5 @@ jobs:
           package-manager-cache: false
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --only-shell chromium
+      - run: npx playwright install --with-deps --only-shell chromium webkit
       - run: npm run test:e2e -- --forbid-only --shard=${{ matrix.part }}/2

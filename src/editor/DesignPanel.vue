@@ -46,7 +46,7 @@ import { chooseDesign, commit, doc, setFormat, setTitle } from "./state";
       </div>
     </div>
 
-    <div class="grid gap-2 max-md:order-first">
+    <div class="grid gap-2 not-side:order-first">
       <h2 class="heading">Designs, with your photos</h2>
       <div class="grid grid-cols-2 items-start gap-x-3 gap-y-4">
         <button

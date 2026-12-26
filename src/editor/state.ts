@@ -1,22 +1,22 @@
 import { computed, reactive, ref, shallowReactive, shallowRef, watch } from "vue";
+import { toBlob } from "../lib/canvas";
 import { Darkroom } from "../lib/darkroom";
 import { DESIGNS, designOf, plan, whenOf } from "../lib/designs";
-import { toBlob } from "../lib/export";
 import { focusOf } from "../lib/focus";
 import { loadFonts } from "../lib/fonts";
 import { MAX_SLIDES, WIDTH, changeFormat, heightOf } from "../lib/formats";
 import { innerRect } from "../lib/frames";
-import { boxOf } from "../lib/geometry";
 import { MARKS } from "../lib/marks";
 import { PALETTES } from "../lib/palettes";
 import { readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
 import { drawPart, type Pictures } from "../lib/render";
 import {
+  ConflictError,
   deleteProject,
   listProjects,
-  loadPhotos,
-  savePhotos,
+  loadProject,
+  saveCover,
   saveProject,
   type Project,
 } from "../lib/store";
@@ -74,6 +74,8 @@ export const canRedo = computed(() => future.value.length > 0);
 
 /** Ends one step that can be undone. */
 export function commit(byHand = true): void {
+  clearTimeout(settling);
+
   if (!doc.value) {
     return;
   }
@@ -91,7 +93,18 @@ export function commit(byHand = true): void {
   future.value = [];
 }
 
+let settling = 0;
+
+/** Many small changes, such as the turns of a mouse wheel, are one step to undo. */
+export function commitSoon(): void {
+  doc.value!.touched = true;
+  clearTimeout(settling);
+  settling = window.setTimeout(commit, 400);
+}
+
 function travel(from: typeof past, to: typeof past): void {
+  // A change that is not a step yet would be lost.
+  commit();
   const state = from.value.at(-1);
 
   if (state === undefined) {
@@ -111,8 +124,14 @@ export const redo = (): void => travel(future, past);
 
 /* Drawing and saving follow every change. */
 
+/** Why the newest changes are not stored. The editor shows it until it is solved. */
+export const problem = ref("");
 let saving = 0;
 let knownFonts = "";
+/** The document as it is in the storage, and the stamp of that version. */
+let saved: { text: string; stamp?: string } = { text: "" };
+/** Saves run one after the other, so an old version never replaces a newer one. */
+let lastSave: Promise<unknown> = Promise.resolve();
 
 watch(
   doc,
@@ -124,7 +143,10 @@ watch(
     }
 
     const texts = value.layers.filter((layer) => layer.type === "text");
-    const key = [...new Set(texts.map(({ font }) => font))].join();
+    // The fonts come in parts for different alphabets, so new letters can need another part.
+    const key = texts
+      .map(({ font, text }) => font + [...new Set(text)].filter((c) => c > "~").join(""))
+      .join();
 
     if (key !== knownFonts) {
       knownFonts = key;
@@ -135,110 +157,196 @@ watch(
     }
 
     clearTimeout(saving);
-    saving = window.setTimeout(() => void save(), 800);
+    saving = window.setTimeout(() => void saveNow(), 400);
   },
   { deep: true },
 );
 
-async function save(): Promise<void> {
-  const value = doc.value;
+watch(
+  () => doc.value?.film.id,
+  () => darkroom.skipWaiting(),
+);
 
-  if (!value) {
-    return;
-  }
+/** Saves the newest changes. Returns false when they are not stored. */
+export function saveNow(): Promise<boolean> {
+  clearTimeout(saving);
+  const result = lastSave.then(save);
+  lastSave = result;
 
-  // Taken before the first wait, because people go on working.
-  const copy = JSON.parse(JSON.stringify(value)) as Doc;
-  const canvas = document.createElement("canvas");
-  const scale = 0.3;
-  const count = Math.min(3, value.slides);
-  canvas.width = WIDTH * scale * count;
-  canvas.height = heightOf(value) * scale;
-  drawPart(canvas.getContext("2d")!, value, pictures, { from: 0, count, scale });
-
-  try {
-    await saveProject(copy, await toBlob(canvas, "jpeg", 0.8));
-  } catch (error) {
-    console.error(error);
-    say("Your browser could not save this project. Save the slides before you close the page.");
-  }
+  return result;
 }
 
-/** Saves right away, for when the page is about to close. */
-export function saveNow(): void {
-  clearTimeout(saving);
-  void save();
+async function save(): Promise<boolean> {
+  const value = doc.value;
+  const text = JSON.stringify(value);
+
+  if (!value || text === saved.text) {
+    return true;
+  }
+
+  try {
+    const stamp = await saveProject(JSON.parse(text) as Doc, photos, saved.stamp);
+    saved = { text, stamp };
+    problem.value = "";
+  } catch (error) {
+    console.error(error);
+    problem.value =
+      error instanceof ConflictError
+        ? "This carousel was changed or deleted in another tab. Close it here, then open it again."
+        : "Your browser has no room to keep this carousel. Save the slides before you close the page.";
+
+    return false;
+  }
+
+  await makeCover(value, saved.stamp!);
+
+  return true;
+}
+
+async function makeCover(value: Doc, stamp: string): Promise<void> {
+  try {
+    const canvas = document.createElement("canvas");
+    const scale = 0.3;
+    const count = Math.min(3, value.slides);
+    canvas.width = WIDTH * scale * count;
+    canvas.height = heightOf(value) * scale;
+    drawPart(canvas.getContext("2d")!, value, pictures, { from: 0, count, scale });
+    await saveCover(value.id, stamp, await toBlob(canvas, "jpeg", 0.8));
+  } catch (error) {
+    // The project itself is safe.
+    console.error(error);
+  }
 }
 
 /* Projects */
 
+/**
+ * Goes up when another project is opened or closed. Work that began before, such as reading large photos, sees that its
+ * project is gone.
+ */
+let session = 0;
+
 export async function refreshProjects(): Promise<void> {
-  projects.value = await listProjects().catch(() => []);
-}
-
-function openDoc(value: Doc): void {
-  doc.value = value;
-  current = JSON.stringify(value);
-  past.value = [];
-  future.value = [];
-  selectedId.value = undefined;
-}
-
-export async function openProject(id: string): Promise<void> {
-  const project = projects.value.find((entry) => entry.id === id);
-
-  if (!project) {
-    return;
+  try {
+    projects.value = await listProjects();
+  } catch (error) {
+    console.error(error);
+    say("Your browser does not let this site keep projects. Private windows often do that.");
   }
+}
 
-  const stored = await loadPhotos(id);
+function openDoc(value: Doc, added: Photo[], stamp?: string): void {
   darkroom.clear();
   photos.clear();
 
-  for (const photo of stored) {
+  for (const photo of added) {
     photos.set(photo.meta.id, photo);
   }
 
-  openDoc(project.doc);
+  doc.value = value;
+  current = JSON.stringify(value);
+  saved = { text: stamp ? current : "", stamp };
+  past.value = [];
+  future.value = [];
+  selectedId.value = undefined;
+  middleSlide.value = 0;
+  problem.value = "";
 }
 
-export async function closeProject(): Promise<void> {
+export async function openProject(id: string): Promise<void> {
+  const mine = ++session;
+
+  try {
+    const found = await loadProject(id);
+
+    if (mine !== session) {
+      return;
+    }
+
+    if (!found) {
+      say("This carousel was deleted in another tab.");
+      await refreshProjects();
+
+      return;
+    }
+
+    const { project, photos: stored } = found;
+    openDoc(project.doc, stored, project.stamp);
+
+    if (stored.length < project.doc.photos.length) {
+      say("Some photos of this carousel are missing. Add them again.");
+    }
+  } catch (error) {
+    console.error(error);
+    say("This carousel could not be opened. Reload the page and try again.");
+  }
+}
+
+/** Goes back to the list. When the changes cannot be stored, it stays open, unless people say that they do not mind. */
+export async function closeProject(anyway = false): Promise<void> {
+  commit();
+
+  // Again when something changed while it was saving.
+  while ((await saveNow()) && JSON.stringify(doc.value) !== saved.text) {
+    commit();
+  }
+
+  if (problem.value && !anyway) {
+    return;
+  }
+
+  session++;
   clearTimeout(saving);
-  await save();
   doc.value = undefined;
   selectedId.value = undefined;
   toast.value = undefined;
+  problem.value = "";
   photos.clear();
   darkroom.clear();
   await refreshProjects();
 }
 
 export async function removeProject(id: string): Promise<void> {
-  await deleteProject(id);
+  await deleteProject(id).catch((error: unknown) => {
+    console.error(error);
+    say("This carousel could not be deleted. Reload the page and try again.");
+  });
   await refreshProjects();
 }
 
-async function read(files: File[]): Promise<Photo[]> {
-  importing.done = 0;
-  importing.total = files.length;
+/** Reads run one after the other, so photos keep the order in which people added them. */
+let lastRead: Promise<unknown> = Promise.resolve();
+
+function read(files: File[], isWanted: () => boolean): Promise<Photo[]> {
+  importing.total += files.length;
+  const result = lastRead.then(() => readAll(files, isWanted));
+  lastRead = result;
+
+  return result;
+}
+
+async function readAll(files: File[], isWanted: () => boolean): Promise<Photo[]> {
   const added: Photo[] = [];
   let failed = 0;
 
   // One at a time: some phones run out of memory when they decode many large photos at once.
   for (const file of files) {
-    try {
-      const photo = await readPhoto(file);
-      photos.set(photo.meta.id, photo);
-      added.push(photo);
-    } catch (error) {
-      console.error(error);
-      failed++;
+    if (isWanted()) {
+      try {
+        added.push(await readPhoto(file));
+      } catch (error) {
+        console.error(error);
+        failed++;
+      }
     }
 
     importing.done++;
   }
 
-  importing.total = 0;
+  if (importing.done === importing.total) {
+    importing.done = 0;
+    importing.total = 0;
+  }
 
   if (failed > 0) {
     say(
@@ -251,20 +359,15 @@ async function read(files: File[]): Promise<Photo[]> {
   return added;
 }
 
-const keepPhotos = (project: string, added: Photo[]) =>
-  savePhotos(project, added).catch((error: unknown) => {
-    console.error(error);
-    say(
-      "Your browser has no room to keep these photos. Save the slides before you close the page.",
-    );
-  });
+export async function startProject(
+  files: File[] | Promise<File[]>,
+  design = DESIGNS[0]!.id,
+): Promise<void> {
+  const mine = ++session;
+  const isWanted = () => mine === session;
+  const added = await read(await files, isWanted);
 
-export async function startProject(files: File[], design = DESIGNS[0]!.id): Promise<void> {
-  darkroom.clear();
-  photos.clear();
-  const added = await read(files);
-
-  if (added.length === 0) {
+  if (added.length === 0 || !isWanted()) {
     return;
   }
 
@@ -286,9 +389,11 @@ export async function startProject(files: File[], design = DESIGNS[0]!.id): Prom
     touched: false,
     updated: Date.now(),
   };
-  applyDesign(value, design);
-  openDoc(value);
-  await keepPhotos(value.id, added);
+  openDoc(value, added);
+  applyDesign(doc.value!, design);
+  // The first layout is where undo ends.
+  current = JSON.stringify(doc.value);
+  await saveNow();
   // Asks the browser not to throw the project away when the disk gets full.
   void navigator.storage?.persist?.();
 }
@@ -412,17 +517,21 @@ export function setFormat(format: FormatId): void {
 /* Photos */
 
 export async function addPhotos(files: File[]): Promise<void> {
-  const project = doc.value!.id;
-  const added = await read(files);
+  const mine = session;
+  const isWanted = () => mine === session;
+  const added = await read(files, isWanted);
   const value = doc.value;
 
-  // The project can be closed while large photos are read.
-  if (added.length === 0 || value?.id !== project) {
+  if (added.length === 0 || !value || !isWanted()) {
     return;
   }
 
   const count = value.photos.length;
-  value.photos.push(...added.map(({ meta }) => meta.id));
+
+  for (const photo of added) {
+    photos.set(photo.meta.id, photo);
+    value.photos.push(photo.meta.id);
+  }
 
   if (value.touched) {
     const result = plan({
@@ -441,7 +550,6 @@ export async function addPhotos(files: File[]): Promise<void> {
   }
 
   commit(false);
-  await keepPhotos(project, added);
 }
 
 export function removePhoto(id: string): void {
@@ -467,26 +575,41 @@ function putPhoto(layer: PhotoLayer, id: string | null): void {
   refocus(layer);
 }
 
-/** Changes the order. In a carousel that was edited by hand, only the photos move and the frames stay. */
-export function movePhoto(from: number, to: number): void {
-  const value = doc.value!;
-  const [photo] = value.photos.splice(from, 1);
-  value.photos.splice(to, 0, photo!);
+/** The photos in the order in which people see them, then the ones that are in no frame. */
+export const photoOrder = computed(() => {
+  const value = doc.value;
 
-  if (value.touched) {
-    const frames = value.layers.filter((layer) => layer.type === "photo" && layer.photo);
-    const shown = value.photos.filter((id) =>
-      frames.some((layer) => layer.type === "photo" && layer.photo === id),
-    );
-
-    for (const [i, layer] of frames.entries()) {
-      putPhoto(layer as PhotoLayer, shown[i % shown.length]!);
-    }
-  } else {
-    layOut(value);
+  if (!value) {
+    return [];
   }
 
-  commit(false);
+  const shown = value.layers
+    .filter((layer) => layer.type === "photo" && layer.photo)
+    .toSorted((a, b) => a.x + a.w / 2 - b.x - b.w / 2)
+    .map((layer) => (layer as PhotoLayer).photo!);
+
+  return [...new Set([...shown, ...value.photos])];
+});
+
+/** Changes the order. The frames stay, and each one shows the photo that is now in its place of the order. */
+export function movePhoto(from: number, to: number): void {
+  const value = doc.value!;
+  const before = photoOrder.value;
+  const after = before.toSpliced(from, 1).toSpliced(to, 0, before[from]!);
+
+  for (const layer of value.layers) {
+    if (layer.type === "photo" && layer.photo) {
+      const next = after[before.indexOf(layer.photo)]!;
+
+      if (next !== layer.photo) {
+        putPhoto(layer, next);
+      }
+    }
+  }
+
+  value.photos = after;
+  // Counts as made by hand: a new layout could put the photos back, because it looks for frames that fit.
+  commit();
 }
 
 /** Shows the most interesting part again, after the photo or the shape of the frame changed. */
@@ -527,7 +650,7 @@ function add(layer: Layer): void {
 
 const center = (w: number, h: number) => ({
   id: newId(),
-  x: middleSlide.value * WIDTH + (WIDTH - w) / 2,
+  x: Math.min(middleSlide.value, doc.value!.slides - 1) * WIDTH + (WIDTH - w) / 2,
   y: (heightOf(doc.value!) - h) / 2,
   w,
   rot: 0,
@@ -614,16 +737,24 @@ export function reorder(to: "front" | "back"): void {
 /** Lets a photo cover one or more whole slides, from the one where it is. */
 export function spanSlides(layer: PhotoLayer, count: number): void {
   const value = doc.value!;
-  const slide = Math.floor((layer.x + layer.w / 2) / WIDTH);
+  // A wide photo starts on the slide where it is now, so pressing the button again does not move it.
+  const slide = Math.floor((layer.x + Math.min(layer.w, WIDTH) / 2) / WIDTH);
   const start = Math.max(0, Math.min(slide, MAX_SLIDES - count));
   value.slides = Math.max(value.slides, start + count);
   Object.assign(layer, { x: start * WIDTH, y: 0, w: count * WIDTH, h: heightOf(value), rot: 0 });
+  layer.frame = "none";
+  layer.shadow = false;
   layer.zoom = 1;
   refocus(layer);
   commit();
 }
 
 /* Slides */
+
+/** Film strips and strings run on over many slides. They get longer and shorter with the carousel. */
+const isLong = (layer: Layer) => layer.type === "mark" && layer.w > WIDTH;
+/** Decides on which side of a fold a layer is, also when it lies right across it. */
+const middleOf = (layer: Layer) => layer.x + layer.w / 2;
 
 export function addSlide(after: number): void {
   const value = doc.value!;
@@ -638,9 +769,9 @@ export function addSlide(after: number): void {
   value.slides++;
 
   for (const layer of value.layers) {
-    const { x, w } = boxOf(layer);
-
-    if (x + w / 2 > edge) {
+    if (isLong(layer) && layer.x < edge && layer.x + layer.w > edge) {
+      layer.w += WIDTH;
+    } else if (middleOf(layer) >= edge) {
       layer.x += WIDTH;
     }
   }
@@ -655,12 +786,18 @@ export function removeSlide(slide: number): void {
     return;
   }
 
-  const middle = (layer: Layer) => layer.x + layer.w / 2;
   const [from, to] = [slide * WIDTH, (slide + 1) * WIDTH];
-  value.layers = value.layers.filter((layer) => middle(layer) < from || middle(layer) >= to);
+  // Only what is mostly on this slide goes with it. A photo over two slides keeps its other half.
+  value.layers = value.layers.filter(({ x, w }) => {
+    const inside = Math.min(x + w, to) - Math.max(x, from);
+
+    return inside < w * 0.6;
+  });
 
   for (const layer of value.layers) {
-    if (middle(layer) >= to) {
+    if (isLong(layer) && layer.x <= from && layer.x + layer.w >= to) {
+      layer.w -= WIDTH;
+    } else if (middleOf(layer) >= to) {
       layer.x -= WIDTH;
     }
   }

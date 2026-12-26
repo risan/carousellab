@@ -38,7 +38,7 @@ export function innerRect(frame: FrameKind, w: number, h: number): Rect {
     case "mat":
       return inset(short * 0.13);
     case "instant":
-      return inset(w * 0.06, w * 0.065, w * 0.21);
+      return inset(short * 0.06, short * 0.065, short * 0.21);
     case "stamp":
       return inset(short * 0.075);
     case "torn":
@@ -65,7 +65,7 @@ function outline(frame: FrameKind, w: number, h: number): Path2D {
       const radius = Math.min(w / 2, h);
       path.moveTo(0, h);
       path.lineTo(0, radius);
-      path.arc(w / 2, radius, w / 2, Math.PI, 0);
+      path.ellipse(w / 2, radius, w / 2, radius, 0, Math.PI, 0);
       path.lineTo(w, h);
       path.closePath();
       break;

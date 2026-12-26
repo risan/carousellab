@@ -15,14 +15,18 @@ export const test = base.extend<{ allowed: RegExp }>({
         problems.push(message.text());
       }
     });
-    page.on("request", (request) => {
-      if (!/^(blob|data):/.test(request.url()) && !request.url().startsWith(baseURL!)) {
-        problems.push(`Request to ${request.url()}`);
+    await page.context().route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+
+      // Stopped before it leaves, so a test never reaches a real service.
+      if (url.origin !== new URL(baseURL!).origin && !/^(blob|data):$/.test(url.protocol)) {
+        problems.push(`Request to ${url}`);
+
+        return route.abort();
       }
-    });
-    await page.route("**/*", async (route) => {
+
       if (route.request().resourceType() !== "document") {
-        return route.fallback();
+        return route.continue();
       }
 
       const response = await route.fetch();
@@ -59,37 +63,43 @@ export async function clickSlide(page: Page, x: number, y: number): Promise<void
   await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
 }
 
-/** The saved slides as size and as the colours of their left and right edges. */
-export const savedSlides = (page: Page) =>
-  page.getByTestId("saved").evaluate(async (element) =>
-    Promise.all(
-      [...element.querySelectorAll("img")].map(async (image) => {
-        await image.decode();
-        const canvas = document.createElement("canvas");
-        canvas.width = image.naturalWidth;
-        canvas.height = image.naturalHeight;
-        const context = canvas.getContext("2d")!;
-        context.drawImage(image, 0, 0);
-        const column = (x: number) => [...context.getImageData(x, 0, 1, canvas.height).data];
+/** Makes the slides in the open dialog and reads them: their size, and the colours of their left and right edges. */
+export async function saveSlides(page: Page) {
+  await page.getByRole("button", { name: "Make the slides" }).click();
+  await expect(page.getByTestId("saved")).toBeVisible({ timeout: 45_000 });
 
-        return {
-          size: `${canvas.width}x${canvas.height}`,
-          left: column(0),
-          right: column(canvas.width - 1),
-        };
-      }),
-    ),
-  );
+  return page.getByTestId("saved").evaluate(async (element) => {
+    const slides = [];
+
+    for (const link of element.querySelectorAll("a")) {
+      const picture = await createImageBitmap(await (await fetch(link.href)).blob());
+      const canvas = document.createElement("canvas");
+      canvas.width = picture.width;
+      canvas.height = picture.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(picture, 0, 0);
+      const column = (x: number) =>
+        [...context.getImageData(x, 0, 1, canvas.height).data].filter((_, i) => i % 4 < 3);
+      slides.push({
+        size: `${canvas.width}x${canvas.height}`,
+        left: column(0),
+        right: column(canvas.width - 1),
+      });
+    }
+
+    return slides;
+  });
+}
 
 /** Checks that slides next to each other are one picture: at a fold, both edges look almost the same. */
-export async function expectFolds(page: Page): Promise<void> {
-  const slides = await savedSlides(page);
-
+export function expectFolds(slides: { left: number[]; right: number[] }[]): void {
   for (const [i, { left }] of slides.entries()) {
     if (i > 0) {
       const { right } = slides[i - 1]!;
+      // Two empty edges would also be the same.
+      expect(Math.max(...left) - Math.min(...left), `edge ${i}`).toBeGreaterThan(20);
       const difference = left.reduce((sum, v, at) => sum + Math.abs(v - right[at]!), 0);
-      expect(difference / left.length, `fold ${i}`).toBeLessThan(9);
+      expect(difference / left.length, `fold ${i}`).toBeLessThan(12);
     }
   }
 }

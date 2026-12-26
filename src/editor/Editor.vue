@@ -16,13 +16,16 @@ import {
   canRedo,
   canUndo,
   closeProject,
-  commit,
+  commitSoon,
   copyLayer,
   darkroom,
   doc,
   importing,
+  problem,
   redo,
   removeLayer,
+  saveNow,
+  say,
   selected,
   selectedId,
   shuffle,
@@ -51,8 +54,6 @@ async function editText(): Promise<void> {
   await nextTick();
   layerPanel.value?.focusText();
 }
-
-let nudging = 0;
 
 function onKey(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
@@ -94,9 +95,7 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault();
     layer.x += move[0];
     layer.y += move[1];
-    // Many small steps are one step to undo.
-    clearTimeout(nudging);
-    nudging = window.setTimeout(commit, 400);
+    commitSoon();
   }
 }
 
@@ -108,6 +107,10 @@ function drop(event: DragEvent): void {
   }
 }
 
+watch(
+  () => darkroom.progress.failed,
+  (failed) => failed && say("This browser could not develop the film. You see the plain photos."),
+);
 watch([tab, selectedId], () => sheet.value?.scrollTo({ top: 0 }));
 onMounted(() => window.addEventListener("keydown", onKey));
 onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
@@ -115,85 +118,96 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <template>
   <div
-    class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_minmax(0,44dvh)_auto] overflow-hidden bg-white md:grid-cols-[5rem_22rem_minmax(0,1fr)] md:grid-rows-[auto_minmax(0,1fr)]"
+    class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_minmax(0,44dvh)_auto] overflow-hidden bg-white side:grid-cols-[5rem_minmax(14rem,22rem)_minmax(0,2fr)] side:grid-rows-[auto_minmax(0,1fr)]"
     @dragover.prevent
     @drop.prevent="drop"
   >
-    <header
-      class="flex h-14 items-center gap-1 border-b border-line px-2 md:col-span-3 md:h-16 md:px-4"
-    >
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Back to all carousels"
-        title="All carousels"
-        @click="closeProject"
+    <header class="border-b border-line side:col-span-3">
+      <div class="flex h-14 items-center gap-1 px-2 side:h-16 side:px-4">
+        <button
+          type="button"
+          class="btn btn-bare px-2.5"
+          aria-label="Back to all carousels"
+          title="All carousels"
+          @click="closeProject()"
+        >
+          <Icon name="left" />
+        </button>
+        <p class="mr-auto hidden min-w-0 truncate font-semibold sm:block">
+          {{ doc!.title || "No title" }}
+          <span class="font-normal text-plum-soft">{{ designOf(doc!.design).name }}</span>
+        </p>
+        <p
+          v-if="darkroom.progress.waiting || importing.total"
+          class="hidden text-sm text-plum-soft lg:block"
+          role="status"
+        >
+          {{
+            importing.total
+              ? "Reading photos…"
+              : `Developing film, ${darkroom.progress.waiting} to go`
+          }}
+        </p>
+        <button
+          type="button"
+          class="btn btn-bare px-2.5"
+          aria-label="Undo"
+          title="Undo"
+          :disabled="!canUndo"
+          @click="undo"
+        >
+          <Icon name="undo" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-bare px-2.5"
+          aria-label="Redo"
+          title="Redo"
+          :disabled="!canRedo"
+          @click="redo"
+        >
+          <Icon name="redo" />
+        </button>
+        <button
+          type="button"
+          class="btn btn-soft max-sm:ml-auto max-sm:gap-1.5 max-sm:px-2.5"
+          title="Another layout and other colours"
+          @click="shuffle"
+        >
+          <Icon name="shuffle" />
+          <span class="max-[25rem]:sr-only">Shuffle</span>
+        </button>
+        <button type="button" class="btn btn-soft px-2.5 sm:px-4" @click="dialog = 'preview'">
+          <Icon name="play" />
+          <span class="max-sm:sr-only">Preview</span>
+        </button>
+        <button type="button" class="btn btn-main" @click="dialog = 'save'">
+          <Icon name="save" class="max-sm:hidden" />
+          Save
+        </button>
+      </div>
+      <div
+        v-if="problem"
+        class="flex flex-wrap items-center gap-2 bg-plum px-4 py-2 text-sm text-white"
+        role="alert"
       >
-        <Icon name="left" />
-      </button>
-      <p class="mr-auto hidden min-w-0 truncate font-semibold sm:block">
-        {{ doc!.title || "No title" }}
-        <span class="font-normal text-plum-soft">{{ designOf(doc!.design).name }}</span>
-      </p>
-      <p
-        v-if="darkroom.progress.waiting || importing.total"
-        class="hidden text-sm text-plum-soft lg:block"
-        role="status"
-      >
-        {{
-          importing.total
-            ? "Reading photos…"
-            : `Developing film, ${darkroom.progress.waiting} to go`
-        }}
-      </p>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Undo"
-        title="Undo"
-        :disabled="!canUndo"
-        @click="undo"
-      >
-        <Icon name="undo" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Redo"
-        title="Redo"
-        :disabled="!canRedo"
-        @click="redo"
-      >
-        <Icon name="redo" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-soft max-sm:ml-auto max-sm:gap-1.5 max-sm:px-2.5"
-        title="Another layout and other colours"
-        @click="shuffle"
-      >
-        <Icon name="shuffle" />
-        <span class="max-[25rem]:sr-only">Shuffle</span>
-      </button>
-      <button type="button" class="btn btn-soft px-2.5 sm:px-4" @click="dialog = 'preview'">
-        <Icon name="play" />
-        <span class="max-sm:sr-only">Preview</span>
-      </button>
-      <button type="button" class="btn btn-main" @click="dialog = 'save'">
-        <Icon name="save" class="max-sm:hidden" />
-        Save
-      </button>
+        <p class="mr-auto">{{ problem }}</p>
+        <button type="button" class="btn bg-white/15" @click="saveNow()">Try again</button>
+        <button type="button" class="btn bg-white/15" @click="closeProject(true)">
+          Close without saving
+        </button>
+      </div>
     </header>
 
     <Stage
       v-model:adjusting="adjusting"
-      class="md:col-start-3 md:row-start-2"
+      class="side:col-start-3 side:row-start-2"
       @edit-text="editText"
     />
 
     <section
       ref="sheet"
-      class="overflow-y-auto border-line p-4 max-md:border-t md:col-start-2 md:row-start-2 md:border-r md:p-5"
+      class="overflow-y-auto border-line p-4 not-side:border-t side:col-start-2 side:row-start-2 side:border-r side:p-5"
       data-testid="panel"
       :aria-label="selected ? 'Settings' : TABS.find(({ id }) => id === tab)!.name"
     >
@@ -204,7 +218,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     </section>
 
     <nav
-      class="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] md:col-start-1 md:row-start-2 md:flex md:flex-col md:gap-1 md:border-t-0 md:border-r md:p-2"
+      class="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] side:col-start-1 side:row-start-2 side:flex side:flex-col side:gap-1 side:border-t-0 side:border-r side:p-2"
       aria-label="Tools"
     >
       <button
@@ -213,7 +227,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         type="button"
         class="grid justify-items-center gap-1 rounded-xl py-2 text-[0.8125rem] font-medium"
         :class="
-          tab === id && !selected ? 'text-tomato md:bg-petal' : 'text-plum-soft hover:text-plum'
+          tab === id && !selected ? 'text-tomato side:bg-petal' : 'text-plum-soft hover:text-plum'
         "
         :aria-pressed="tab === id && !selected"
         @click="openTab(id)"
