@@ -11,20 +11,34 @@ import type {
   Paint,
   PhotoLayer,
   PhotoMeta,
+  PhotoPart,
   TextLayer,
 } from "../types";
 import type { PaletteId } from "../palettes";
 
-type Later<T> = T | ((photos: PhotoMeta[]) => T);
+/** Something that depends on the photo in a frame. Its value is known when the photos are matched to the frames. */
+interface Caption {
+  slot: number;
+  remark: string;
+}
+
+interface Contrast {
+  slot: number;
+  part: PhotoPart;
+}
+
 type PhotoOptions = Partial<Pick<PhotoLayer, "frame" | "rot" | "shadow" | "scrim">>;
 type TextOptions = Partial<Omit<TextLayer, "id" | "type" | "text" | "x" | "y" | "w" | "color">> & {
-  color?: Later<Paint>;
+  color?: Paint | Contrast;
 };
 type MarkOptions = Partial<Pick<MarkLayer, "rot" | "color">>;
 
 type Draft =
   | (Omit<PhotoLayer, "id" | "photo" | "fx" | "fy" | "zoom"> & { slot: number })
-  | (Omit<TextLayer, "id" | "text" | "color"> & { text: Later<string>; color: Later<Paint> })
+  | (Omit<TextLayer, "id" | "text" | "color"> & {
+      text: string | Caption;
+      color: Paint | Contrast;
+    })
   | Omit<MarkLayer, "id">;
 
 /** A part of a design: some slides that hold a fixed number of photos. */
@@ -85,6 +99,43 @@ export function whenOf(photos: Pick<PhotoMeta, "date">[]): string {
   return month.formatRange(first, last);
 }
 
+/** "14 June" when the camera has saved the day, else a remark. */
+const captionOf = (photo: PhotoMeta | undefined, remark: string): string =>
+  photo?.date ? day.format(new Date(photo.date)) : remark;
+
+/** Black or white, whichever is easier to read on this part of the photo. */
+function contrastOf(photo: PhotoMeta | undefined, part: PhotoPart): Paint {
+  const start = { top: 0, middle: 20, bottom: 40 }[part];
+  // An empty frame is about as light as a normal photo.
+  const area = photo?.light.slice(start, start + 24) ?? [0.5];
+
+  return area.reduce((sum, light) => sum + light, 0) / area.length > 0.66 ? "#141414" : "#ffffff";
+}
+
+/** After a frame gets another photo: corrects its date and colours, unless people have changed them. */
+export function followPhoto(
+  layers: Layer[],
+  frame: string,
+  before: PhotoMeta | undefined,
+  after: PhotoMeta | undefined,
+): void {
+  for (const layer of layers) {
+    if (layer.type !== "text" || layer.follows?.frame !== frame) {
+      continue;
+    }
+
+    const { remark, part } = layer.follows;
+
+    if (remark !== undefined && layer.text === captionOf(before, remark)) {
+      layer.text = captionOf(after, remark);
+    }
+
+    if (part && layer.color === contrastOf(before, part)) {
+      layer.color = contrastOf(after, part);
+    }
+  }
+}
+
 /** Collects what a spread draws. The photos are matched to the frames afterwards, when their shapes are known. */
 export class Kit {
   readonly W = WIDTH;
@@ -117,7 +168,7 @@ export class Kit {
     return this.slots++;
   }
 
-  text(text: Later<string>, x: number, y: number, w: number, options: TextOptions): void {
+  text(text: string | Caption, x: number, y: number, w: number, options: TextOptions): void {
     this.drafts.push({
       type: "text",
       text,
@@ -154,13 +205,8 @@ export class Kit {
     this.drafts.push({ type: "mark", mark, x, y, w, h, rot: 0, color: "accent", ...options });
   }
 
-  /** "14 June" when the camera has saved the day, else a remark. */
-  caption(slot: number): (photos: PhotoMeta[]) => string {
-    return (photos) => {
-      const { date } = photos[slot]!;
-
-      return date ? day.format(new Date(date)) : this.remark(slot);
-    };
+  caption(slot: number): Caption {
+    return { slot, remark: this.remark(slot) };
   }
 
   remark(slot = 0): string {
@@ -173,17 +219,8 @@ export class Kit {
     return String(this.before.photos + slot + 1).padStart(2, "0");
   }
 
-  /** Black or white, whichever is easier to read on this part of the photo. */
-  over(slot: number, part: "top" | "bottom" | "middle"): (photos: PhotoMeta[]) => Paint {
-    const start = { top: 0, middle: 20, bottom: 40 }[part];
-
-    return (photos) => {
-      const area = photos[slot]!.light.slice(start, start + 24);
-
-      return area.reduce((sum, light) => sum + light, 0) / area.length > 0.66
-        ? "#141414"
-        : "#ffffff";
-    };
+  over(slot: number, part: PhotoPart): Contrast {
+    return { slot, part };
   }
 
   private shapes(): number[] {
@@ -229,8 +266,7 @@ export class Kit {
   /** The finished layers, moved to their place on the carousel. */
   layers(photos: PhotoMeta[]): Layer[] {
     const shapes = this.shapes();
-    const now = <T>(value: Later<T>): T =>
-      typeof value === "function" ? (value as (photos: PhotoMeta[]) => T)(photos) : value;
+    const frames = photos.map(() => newId());
 
     return this.drafts.map((draft): Layer => {
       const place = { id: newId(), x: draft.x + this.before.slides * WIDTH };
@@ -239,11 +275,31 @@ export class Kit {
         const { slot, ...rest } = draft;
         const photo = photos[slot]!;
 
-        return { ...rest, ...place, photo: photo.id, ...focusOf(photo, shapes[slot]!), zoom: 1 };
+        return {
+          ...rest,
+          ...place,
+          id: frames[slot]!,
+          photo: photo.id,
+          ...focusOf(photo, shapes[slot]!),
+          zoom: 1,
+        };
       }
 
       if (draft.type === "text") {
-        return { ...draft, ...place, text: now(draft.text), color: now(draft.color) };
+        const { text, color } = draft;
+        const caption = typeof text === "string" ? undefined : text;
+        const contrast = typeof color === "string" ? undefined : color;
+        const slot = caption?.slot ?? contrast?.slot;
+
+        return {
+          ...draft,
+          ...place,
+          text: caption ? captionOf(photos[caption.slot], caption.remark) : (text as string),
+          color: contrast ? contrastOf(photos[contrast.slot], contrast.part) : (color as Paint),
+          ...(slot !== undefined && {
+            follows: { frame: frames[slot]!, remark: caption?.remark, part: contrast?.part },
+          }),
+        };
       }
 
       return { ...draft, ...place };

@@ -105,13 +105,29 @@ function drawLayer(
   context.restore();
 }
 
+interface Part {
+  /** The first slide. */
+  from: number;
+  count?: number;
+  scale: number;
+}
+
 /** Draws a part of the carousel: one slide, or several next to each other. */
-export function drawPart(
+export function drawPart(context: Context, doc: Doc, pictures: Pictures, part: Part): void {
+  const steps = drawSteps(context, doc, pictures, part);
+
+  while (!steps.next().done) {
+    // Everything is drawn at once.
+  }
+}
+
+/** The same, but stops before each photo, so that its picture can be made just in time. */
+export function* drawSteps(
   context: Context,
   doc: Doc,
   pictures: Pictures,
-  { from, count = 1, scale }: { from: number; count?: number; scale: number },
-): void {
+  { from, count = 1, scale }: Part,
+): Generator<PhotoLayer> {
   const left = from * WIDTH;
   const right = left + count * WIDTH;
   const height = heightOf(doc);
@@ -136,10 +152,14 @@ export function drawPart(
 
   for (const layer of doc.layers) {
     const { x, w, h } = boundsOf(layer);
-    // Shadows and rough lines reach a little further than the box.
-    const extra = 40 + Math.min(w, h) * 0.12;
+    // Shadows and rough lines reach a little further than the box, and one large letter can be wider than it.
+    const extra = 40 + Math.min(w, h) * 0.12 + (layer.type === "text" ? layer.size : 0);
 
     if (x + w + extra > left && x - extra < right) {
+      if (layer.type === "photo") {
+        yield layer;
+      }
+
       drawLayer(context, layer, doc, pictures, scale);
     }
   }

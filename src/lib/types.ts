@@ -79,6 +79,8 @@ export interface PhotoLayer extends Box {
   film?: string;
 }
 
+export type PhotoPart = "top" | "middle" | "bottom";
+
 export interface TextLayer extends Box {
   type: "text";
   text: string;
@@ -96,6 +98,14 @@ export interface TextLayer extends Box {
   lines: number;
   /** Titles follow the title field, also when the design changes. */
   role?: "title";
+  /** Which frame the design wrote this for, and what depends on the photo in it. */
+  follows?: {
+    frame: string;
+    /** The text is the day of the photo. This stands there when the photo has none. */
+    remark?: string;
+    /** The colour is readable on this part of the photo. */
+    part?: PhotoPart;
+  };
 }
 
 export interface MarkLayer extends Box {

@@ -3,9 +3,8 @@ import { toBlob } from "./canvas";
 import { PREVIEW, developPhoto } from "./darkroom";
 import { WIDTH, heightOf } from "./formats";
 import { innerRect } from "./frames";
-import { boundsOf } from "./geometry";
 import { decode, type Photo } from "./photos";
-import { drawPart, filmOf } from "./render";
+import { drawSteps, filmOf } from "./render";
 import type { Doc, PhotoLayer, PhotoMeta } from "./types";
 
 export interface ExportOptions {
@@ -24,11 +23,8 @@ function neededSide(layer: PhotoLayer, photo: Pick<PhotoMeta, "w" | "h">, scale:
   return Math.min(1, cover) * Math.max(photo.w, photo.h);
 }
 
-const isOn = (layer: PhotoLayer, slide: number) => {
-  const { x, w } = boundsOf(layer);
-
-  return x < (slide + 1) * WIDTH && x + w > slide * WIDTH;
-};
+/** How many pixels of photos stay in memory for the next frames. A pixel takes 4 bytes. */
+const KEPT = 24_000_000;
 
 export interface Slide {
   blob: Blob;
@@ -36,7 +32,7 @@ export interface Slide {
   preview: Blob;
 }
 
-/** Draws all slides in full size, one after the other. Large photos only stay in memory while a slide needs them. */
+/** Draws all slides in full size, one after the other. Each photo is made right before it is drawn. */
 export async function exportSlides(
   doc: Doc,
   photos: ReadonlyMap<string, Photo>,
@@ -67,31 +63,26 @@ export async function exportSlides(
   // Made once. With another picture halfway, the background would not go on from slide to slide.
   const backdrop = first ? await make(first, doc.film.id, PREVIEW) : undefined;
   const ready = new Map<string, ImageBitmap>();
+  /** Lets the oldest ones go. The photo that runs over the next fold is mostly one of the newest. */
+  const makeRoom = () => {
+    let pixels = [...ready.values()].reduce((sum, { width, height }) => sum + width * height, 0);
+
+    for (const [key, bitmap] of ready) {
+      if (pixels <= KEPT) {
+        break;
+      }
+
+      pixels -= bitmap.width * bitmap.height;
+      bitmap.close();
+      ready.delete(key);
+    }
+  };
   const slides: Slide[] = [];
   const canvas = document.createElement("canvas");
   const small = document.createElement("canvas");
 
   try {
     for (let slide = 0; slide < doc.slides; slide++) {
-      const here = new Map(
-        layers.filter((layer) => isOn(layer, slide)).map((layer) => [keyOf(doc, layer), layer]),
-      );
-
-      for (const [key, bitmap] of ready) {
-        if (!here.has(key)) {
-          bitmap.close();
-          ready.delete(key);
-        }
-      }
-
-      for (const [key, layer] of here) {
-        const photo = layer.photo && photos.get(layer.photo);
-
-        if (photo && !ready.has(key)) {
-          ready.set(key, await make(photo, filmOf(doc, layer), Math.ceil(sides.get(key)!)));
-        }
-      }
-
       // A new size also makes the canvas empty.
       canvas.width = WIDTH * scale;
       canvas.height = heightOf(doc) * scale;
@@ -101,12 +92,23 @@ export async function exportSlides(
         throw new Error("Your browser has no memory left for pictures of this size.");
       }
 
-      drawPart(
+      const steps = drawSteps(
         context,
         doc,
         { get: (photo, film) => ready.get(`${photo}|${film}`), small: () => backdrop },
         { from: slide, scale },
       );
+
+      for (const layer of steps) {
+        const key = keyOf(doc, layer);
+        const photo = layer.photo && photos.get(layer.photo);
+
+        if (photo && !ready.has(key)) {
+          makeRoom();
+          ready.set(key, await make(photo, filmOf(doc, layer), Math.ceil(sides.get(key)!)));
+        }
+      }
+
       small.width = 240;
       small.height = Math.round((240 * canvas.height) / canvas.width);
       const smallContext = small.getContext("2d")!;
@@ -153,7 +155,7 @@ export function nameFiles(title: string, slides: Blob[]): File[] {
 }
 
 /** Puts the files into one, reading them one at a time. Pictures are packed already, so they are only stored. */
-export async function zipFiles(files: File[]): Promise<Blob> {
+export async function zipFiles(files: File[], signal: AbortSignal): Promise<Blob> {
   const parts: Blob[] = [];
   const zip = new Zip((error, data) => {
     if (error) {
@@ -168,6 +170,7 @@ export async function zipFiles(files: File[]): Promise<Blob> {
     const entry = new ZipPassThrough(file.name);
     zip.add(entry);
     entry.push(new Uint8Array(await file.arrayBuffer()), true);
+    signal.throwIfAborted();
   }
 
   zip.end();

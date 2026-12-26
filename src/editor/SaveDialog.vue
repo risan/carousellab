@@ -6,7 +6,7 @@ import { WIDTH, heightOf } from "../lib/formats";
 import type { Doc } from "../lib/types";
 import Dialog from "./Dialog.vue";
 import Icon from "./Icon.vue";
-import { doc, photos } from "./state";
+import { doc, importing, photos } from "./state";
 
 const emit = defineEmits<{ close: [] }>();
 const options = ref<ExportOptions>({ type: "jpeg", scale: 1 });
@@ -110,10 +110,16 @@ async function saveAll(): Promise<void> {
 
   isPacking.value = true;
   problem.value = "";
+  const { signal } = work!;
 
   try {
-    download(await zipFiles(files.value), `${first!.name.replace(/-\d+\.\w+$/, "")}.zip`);
+    const zip = await zipFiles(files.value, signal);
+    download(zip, `${first!.name.replace(/-\d+\.\w+$/, "")}.zip`);
   } catch (error) {
+    if (signal.aborted) {
+      return;
+    }
+
     console.error(error);
     problem.value = "The ZIP file could not be made. Tap each slide above to save it.";
   } finally {
@@ -183,7 +189,12 @@ onBeforeUnmount(forget);
         </a>
       </div>
       <p v-if="problem" class="rounded-xl bg-petal p-3 text-sm" role="alert">{{ problem }}</p>
-      <button v-if="canSkipFilm" type="button" class="btn btn-soft" @click="make(false)">
+      <button
+        v-if="canSkipFilm && !importing.total"
+        type="button"
+        class="btn btn-soft"
+        @click="make(false)"
+      >
         Make them without film
       </button>
 
@@ -193,6 +204,10 @@ onBeforeUnmount(forget);
           >Making slide {{ Math.min(done + 1, doc!.slides) }} of {{ doc!.slides }}…</span
         >
       </div>
+      <p v-else-if="importing.total" class="text-sm" role="status">
+        Reading photo {{ Math.min(importing.done + 1, importing.total) }} of {{ importing.total }}.
+        Then you can make the slides.
+      </p>
       <button v-else-if="!files.length" type="button" class="btn btn-main" @click="make()">
         Make the slides
       </button>

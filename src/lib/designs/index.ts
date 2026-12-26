@@ -28,4 +28,4 @@ export const designOf = (id: string): Design =>
   DESIGNS.find((design) => design.id === id) ?? DESIGNS[0]!;
 
 export { plan } from "./plan";
-export { whenOf, type Design } from "./kit";
+export { followPhoto, whenOf, type Design } from "./kit";

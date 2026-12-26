@@ -16,11 +16,13 @@ import {
   canRedo,
   canUndo,
   closeProject,
-  commitSoon,
+  changeBit,
   copyLayer,
   darkroom,
   doc,
+  endGesture,
   importing,
+  leaveProject,
   problem,
   redo,
   removeLayer,
@@ -93,16 +95,17 @@ function onKey(event: KeyboardEvent): void {
     selectedId.value = undefined;
   } else if (move) {
     event.preventDefault();
-    layer.x += move[0];
-    layer.y += move[1];
-    commitSoon();
+    changeBit("move", () => {
+      layer.x += move[0];
+      layer.y += move[1];
+    });
   }
 }
 
 function drop(event: DragEvent): void {
   const files = [...(event.dataTransfer?.files ?? [])];
 
-  if (files.length > 0) {
+  if (files.length > 0 && !dialog.value) {
     void addPhotos(files);
   }
 }
@@ -112,8 +115,23 @@ watch(
   (failed) => failed && say("This browser could not develop the film. You see the plain photos."),
 );
 watch([tab, selectedId], () => sheet.value?.scrollTo({ top: 0 }));
-onMounted(() => window.addEventListener("keydown", onKey));
-onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
+
+/** Whatever people press next is another step than the small changes before it. */
+const onPress = (event: Event) => {
+  if (!(event instanceof KeyboardEvent && event.key.startsWith("Arrow"))) {
+    endGesture();
+  }
+};
+onMounted(() => {
+  window.addEventListener("keydown", onPress, { capture: true });
+  window.addEventListener("pointerdown", onPress, { capture: true });
+  window.addEventListener("keydown", onKey);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onPress, { capture: true });
+  window.removeEventListener("pointerdown", onPress, { capture: true });
+  window.removeEventListener("keydown", onKey);
+});
 </script>
 
 <template>
@@ -123,7 +141,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     @drop.prevent="drop"
   >
     <header class="border-b border-line side:col-span-3">
-      <div class="flex h-14 items-center gap-1 px-2 side:h-16 side:px-4">
+      <div class="flex h-14 items-center gap-1 px-2 side:h-16 side:px-4 short:h-13">
         <button
           type="button"
           class="btn btn-bare px-2.5"
@@ -193,7 +211,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       >
         <p class="mr-auto">{{ problem }}</p>
         <button type="button" class="btn bg-white/15" @click="saveNow()">Try again</button>
-        <button type="button" class="btn bg-white/15" @click="closeProject(true)">
+        <button type="button" class="btn bg-white/15" @click="leaveProject">
           Close without saving
         </button>
       </div>
@@ -218,21 +236,21 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     </section>
 
     <nav
-      class="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] side:col-start-1 side:row-start-2 side:flex side:flex-col side:gap-1 side:border-t-0 side:border-r side:p-2"
+      class="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] side:col-start-1 side:row-start-2 side:flex side:flex-col side:gap-1 side:overflow-y-auto side:border-t-0 side:border-r side:p-2 short:gap-0 short:p-1"
       aria-label="Tools"
     >
       <button
         v-for="{ id, name } in TABS"
         :key="id"
         type="button"
-        class="grid justify-items-center gap-1 rounded-xl py-2 text-[0.8125rem] font-medium"
+        class="grid justify-items-center gap-1 rounded-xl py-2 text-[0.8125rem] font-medium short:gap-0 short:py-1"
         :class="
           tab === id && !selected ? 'text-tomato side:bg-petal' : 'text-plum-soft hover:text-plum'
         "
         :aria-pressed="tab === id && !selected"
         @click="openTab(id)"
       >
-        <Icon :name="id" class="size-6" />
+        <Icon :name="id" class="size-6 short:size-5" />
         {{ name }}
       </button>
     </nav>

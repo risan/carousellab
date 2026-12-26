@@ -9,6 +9,13 @@
   }
 }
 
+/* Too low for five tools of the normal size below each other. */
+@custom-variant short {
+  @media (orientation: landscape) and (height < 26rem) {
+    @slot;
+  }
+}
+
 @custom-variant not-side {
   @media (width < 48rem) and (orientation: portrait), (width < 48rem) and (height >= 32rem) {
     @slot;
@@ -60,6 +67,12 @@
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.15s;
+
+  /* Long ones break on a small phone. */
+  @media (width < 25rem) {
+    padding-block: 0.35rem;
+    white-space: normal;
+  }
 
   &:disabled {
     opacity: 0.35;

@@ -47,6 +47,11 @@ export class Darkroom {
     private readonly onPicture: () => void,
   ) {}
 
+  /** The picture, but only when it is finished. */
+  ready(photo: string, film: string, look: Look): Picture | undefined {
+    return this.pictures.get(keyOf(photo, film, look));
+  }
+
   /** The picture on film, or the plain photo while the film is not ready. */
   get(photo: string, film: string, look: Look): Picture | undefined {
     const key = keyOf(photo, film, look);
@@ -90,7 +95,8 @@ export class Darkroom {
     // While a slider moves, only the last position counts.
     if (film) {
       for (const [other] of this.jobs) {
-        if (other !== key && other.startsWith(`${photo}|${film}|`)) {
+        // One that has started stays, or its name could never be used again.
+        if (!this.started.has(other) && other.startsWith(`${photo}|${film}|`)) {
           this.jobs.delete(other);
         }
       }
@@ -145,7 +151,7 @@ export class Darkroom {
       void job.run().finally(() => {
         this.running[lane]--;
 
-        // Another project, or newer work, can have the same name by now.
+        // Another project can have work with the same name by now.
         if (this.jobs.get(key) === job) {
           this.started.delete(key);
           this.jobs.delete(key);
@@ -188,6 +194,7 @@ export class Darkroom {
   clear(): void {
     this.round++;
     this.started.clear();
+
     for (const picture of this.pictures.values()) {
       picture.close();
     }

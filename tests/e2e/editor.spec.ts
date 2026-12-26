@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
   PHOTOS,
@@ -138,6 +139,17 @@ test("moves, resizes, copies and deletes a photo, and undoes it", async ({ page 
   await page.keyboard.press("Control+Shift+z");
   await clickSlide(page, 0.5, 0.4);
   expect((await selection.boundingBox())!.x).toBeGreaterThan(still.x + 10);
+
+  // A small step and a deletion right after it are two steps.
+  const last = (await selection.boundingBox())!;
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Delete");
+  await page.keyboard.press("Control+z");
+  await clickSlide(page, 0.5, 0.4);
+  expect((await selection.boundingBox())!.x).toBeGreaterThan(last.x + 10);
+  await page.keyboard.press("Control+z");
+  await clickSlide(page, 0.5, 0.4);
+  expect((await selection.boundingBox())!.x).toBeCloseTo(last.x, 0);
 });
 
 test("words can be written on the slide", async ({ page }) => {
@@ -192,6 +204,147 @@ test("changes are stored by themselves", async ({ page }) => {
   await page.reload();
   await page.getByRole("button", { name: "Open Never closed" }).click();
   await expect(page.getByLabel("Title")).toHaveValue("Never closed");
+});
+
+/** Makes the browser slow when it stores photos. */
+const slowly = (page: Page) =>
+  page.addInitScript(() => {
+    const { arrayBuffer } = Blob.prototype;
+    Blob.prototype.arrayBuffer = async function (this: Blob) {
+      await new Promise((done) => setTimeout(done, 400));
+
+      return arrayBuffer.call(this);
+    };
+  });
+
+test("two presses on Back during a slow save", async ({ page }) => {
+  await slowly(page);
+  await start(page);
+  await openTool(page, "Design");
+  await page.getByLabel("Title").fill("Slow");
+  await page.getByRole("button", { name: "Back to all carousels" }).dblclick();
+  await page.getByRole("button", { name: "Open Slow" }).click();
+  await expect(page.getByTestId("stage")).toBeVisible();
+});
+
+test("the browser asks before it closes a page with changes that are not stored", async ({
+  page,
+}) => {
+  await slowly(page);
+  await start(page);
+  await openTool(page, "Design");
+  await page.getByLabel("Title").fill("Not yet");
+  const asked = page.waitForEvent("dialog");
+  const reload = page.reload();
+  expect((await asked).type()).toBe("beforeunload");
+  await (await asked).accept();
+  await reload;
+});
+
+test.describe("when the disk is full", () => {
+  test.use({ allowed: /disk is full/ });
+
+  test("changes stay on the screen, and can be left behind", async ({ page }) => {
+    await page.addInitScript(() => {
+      const { put } = IDBObjectStore.prototype;
+      IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args) {
+        if ("isFull" in window && window.isFull) {
+          throw new Error("The disk is full.");
+        }
+
+        return put.apply(this, args);
+      };
+    });
+    const setFull = (isFull: boolean) =>
+      page.evaluate((value) => Object.assign(window, { isFull: value }), isFull);
+    await start(page);
+    await openTool(page, "Design");
+    const title = page.getByLabel("Title");
+    const back = page.getByRole("button", { name: "Back to all carousels" });
+    await title.fill("Stored");
+    await back.click();
+    await page.getByRole("button", { name: "Open Stored" }).click();
+
+    // Taking the change back also takes the message away.
+    await setFull(true);
+    await title.fill("Lost");
+    await title.blur();
+    await expect(page.getByRole("alert")).toContainText("no room");
+    await back.click();
+    await expect(page.getByTestId("stage")).toBeVisible();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByRole("alert")).toBeHidden();
+
+    // Leaving without saving does not save, also when the disk has room again.
+    await title.fill("Lost");
+    await title.blur();
+    await expect(page.getByRole("alert")).toContainText("no room");
+    await setFull(false);
+    await page.getByRole("button", { name: "Close without saving" }).click();
+    await expect(page.getByRole("button", { name: "Open Stored" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open Lost" })).toBeHidden();
+  });
+});
+
+test("removed photos leave the storage, and come back with undo", async ({ page }) => {
+  await start(page);
+  await withoutFilm(page);
+  const stored = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          indexedDB.open("carousel-lab").onsuccess = ({ target }) => {
+            const db = (target as IDBOpenDBRequest).result;
+            const count = db.transaction("photos").objectStore("photos").count();
+            count.onsuccess = () => {
+              db.close();
+              done(count.result);
+            };
+          };
+        }),
+    );
+  await expect.poll(stored).toBe(3);
+  await openTool(page, "Photos");
+  await page.getByRole("button", { name: /^Photo 3/ }).click();
+  await page.getByRole("button", { name: "Remove" }).click();
+  await expect.poll(stored).toBe(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(stored).toBe(3);
+});
+
+test("slides wait for photos that are still being read", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = window.createImageBitmap;
+    window.createImageBitmap = async (image: ImageBitmapSource, ...rest: unknown[]) => {
+      if ("isSlow" in window) {
+        await new Promise((done) => setTimeout(done, 1500));
+      }
+
+      return original(image, ...(rest as [ImageBitmapOptions?]));
+    };
+  });
+  await start(page, PHOTOS.slice(0, 1));
+  await withoutFilm(page);
+  await openTool(page, "Photos");
+  await page.evaluate(() => Object.assign(window, { isSlow: true }));
+  await page.locator("input[type=file]").setInputFiles(PHOTOS.slice(1));
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Reading photo \d of 2/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Make the slides" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Make the slides" })).toBeVisible();
+});
+
+test("a new slide comes behind a photo over whole slides", async ({ page }) => {
+  await start(page, PHOTOS.slice(0, 1), "scrapbook");
+  await withoutFilm(page);
+  await clickSlide(page, 0.5, 0.4);
+  await page.getByRole("button", { name: "3 slides" }).click();
+  await page.getByRole("button", { name: "Add an empty slide after slide 1" }).click();
+  await expect(page.getByText("the new slide is behind the photo")).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const slides = await saveSlides(page);
+  expect(slides).toHaveLength(4);
+  expectFolds(slides.slice(0, 3));
 });
 
 test.describe("with two tabs", () => {

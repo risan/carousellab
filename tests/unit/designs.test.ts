@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DESIGNS, plan, whenOf } from "../../src/lib/designs";
+import { DESIGNS, followPhoto, plan, whenOf } from "../../src/lib/designs";
 import { FORMATS, MAX_SLIDES, WIDTH } from "../../src/lib/formats";
 import { FAVORITES } from "../../src/lib/films";
 import { FONTS } from "../../src/lib/fonts";
@@ -88,6 +88,69 @@ test("new photos go behind the slides that are there", () => {
   expect(layers.every((layer) => layer.type !== "photo" || layer.x + layer.w / 2 > 4 * WIDTH)).toBe(
     true,
   );
+});
+
+test("few slides are left, and all photos still get a place", () => {
+  const words = { title: "", when: "" };
+  const photos = [
+    [800, 1000],
+    [1600, 900],
+    [900, 1200],
+    [900, 1200],
+  ].map(([w, h], i) => photo(`photo-${i}`, [w!, h!]));
+
+  for (const design of DESIGNS.filter(({ spreads }) => spreads.some((s) => s.slides === 1))) {
+    for (let seed = 1; seed <= 40; seed++) {
+      const after = { slides: 16, photos: 16 };
+      expect(plan({ design, photos, words, format: "portrait", seed, after }).used).toBe(4);
+    }
+  }
+});
+
+test("dates and colours follow the photo in their frame, unless people changed them", () => {
+  const dated = (id: string, date: string, light: number) => ({
+    ...photo(id, [2000, 2000]),
+    date,
+    light: Array.from({ length: 64 }, () => light),
+  });
+  const [june, may] = [dated("a", "2026-06-14", 0.2), dated("b", "2026-05-03", 0.9)];
+  let dates = 0;
+  let colors = 0;
+
+  for (const design of DESIGNS) {
+    const words = { title: "Lisbon", when: "2026" };
+    const photos = Array.from({ length: 9 }, (_, i) => ({ ...june, id: `photo-${i}` }));
+    const { layers } = plan({ design, photos, words, format: "portrait", seed: 1 });
+
+    for (const layer of layers) {
+      if (layer.type !== "text" || !layer.follows) {
+        continue;
+      }
+
+      const { frame, remark, part } = layer.follows;
+      expect(layers.some(({ id, type }) => id === frame && type === "photo")).toBe(true);
+
+      if (remark !== undefined) {
+        dates++;
+        expect(layer.text).toBe("June 14");
+        followPhoto(layers, frame, june, may);
+        expect(layer.text).toBe("May 3");
+        layer.text = "By hand";
+        followPhoto(layers, frame, may, june);
+        expect(layer.text).toBe("By hand");
+      }
+
+      if (part) {
+        colors++;
+        layer.color = "#ffffff";
+        followPhoto(layers, frame, june, may);
+        expect(layer.color).toBe("#141414");
+      }
+    }
+  }
+
+  expect(dates).toBeGreaterThan(5);
+  expect(colors).toBeGreaterThan(0);
 });
 
 test("the date of the photos is short", () => {

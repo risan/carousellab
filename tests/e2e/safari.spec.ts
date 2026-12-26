@@ -11,6 +11,7 @@ test("a carousel is made, saved and opened again", async ({ page }) => {
   expect((await saveSlides(page))[0]!.size).toBe("1080x1350");
   await page.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Back to all carousels" }).click();
+  await expect(page.getByRole("button", { name: /^Open / })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /^Open / }).click();
   await page.getByRole("navigation").getByRole("button", { name: "Photos" }).click();
@@ -21,4 +22,11 @@ test("a carousel is made, saved and opened again", async ({ page }) => {
   const panel = (await page.getByTestId("panel").boundingBox())!;
   const stage = (await page.getByTestId("stage").boundingBox())!;
   expect(stage.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+
+  // Also on the smallest phone, all tools can be reached.
+  await page.setViewportSize({ width: 568, height: 320 });
+
+  for (const tool of await page.getByRole("navigation").getByRole("button").all()) {
+    await expect(tool).toBeInViewport({ ratio: 1 });
+  }
 });

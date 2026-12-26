@@ -9,8 +9,9 @@ export const test = base.extend<{ allowed: RegExp }>({
   allowed: [/^$/, { option: true }],
   page: async ({ page, baseURL, allowed }, use) => {
     const problems: string[] = [];
-    page.on("pageerror", (error) => problems.push(error.message));
-    page.on("console", (message) => {
+    // Also for the other tabs of a test.
+    page.context().on("weberror", (error) => problems.push(error.error().message));
+    page.context().on("console", (message) => {
       if (message.type() === "error" && !allowed.test(message.text())) {
         problems.push(message.text());
       }
@@ -25,11 +26,20 @@ export const test = base.extend<{ allowed: RegExp }>({
         return route.abort();
       }
 
+      // The policy of the page also stops these when they are redirected to another site.
       if (route.request().resourceType() !== "document") {
         return route.continue();
       }
 
-      const response = await route.fetch();
+      const response = await route.fetch({ maxRedirects: 0 });
+
+      // The next address would not be checked.
+      if (response.headers().location) {
+        problems.push(`Redirect from ${url}`);
+
+        return route.abort();
+      }
+
       await route.fulfill({
         response,
         headers: { ...response.headers(), "content-security-policy": POLICY },
@@ -96,8 +106,9 @@ export function expectFolds(slides: { left: number[]; right: number[] }[]): void
   for (const [i, { left }] of slides.entries()) {
     if (i > 0) {
       const { right } = slides[i - 1]!;
-      // Two empty edges would also be the same.
-      expect(Math.max(...left) - Math.min(...left), `edge ${i}`).toBeGreaterThan(20);
+      const red = left.filter((_, at) => at % 3 === 0);
+      // Two edges of one plain colour would also be the same.
+      expect(Math.max(...red) - Math.min(...red), `edge ${i}`).toBeGreaterThan(10);
       const difference = left.reduce((sum, v, at) => sum + Math.abs(v - right[at]!), 0);
       expect(difference / left.length, `fold ${i}`).toBeLessThan(12);
     }

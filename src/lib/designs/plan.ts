@@ -20,21 +20,23 @@ interface PlanInput {
   after?: { slides: number; photos: number };
 }
 
-/** The most photos that fit into 0, 1, 2 … slides. */
-function capacities(spreads: Spread[]): number[] {
-  const most = [0];
+/** For 0, 1, 2 … slides: how many photos can fill them exactly, or leave some of the slides out. */
+function fillings(spreads: Spread[]): Set<number>[] {
+  const all = [new Set([0])];
 
   for (let slides = 1; slides <= MAX_SLIDES; slides++) {
-    most.push(
-      Math.max(
-        ...spreads.map((spread) =>
-          spread.slides <= slides ? spread.photos + most[slides - spread.slides]! : 0,
-        ),
-      ),
-    );
+    const counts = new Set(all[slides - 1]);
+
+    for (const spread of spreads) {
+      for (const count of all[slides - spread.slides] ?? []) {
+        counts.add(count + spread.photos);
+      }
+    }
+
+    all.push(counts);
   }
 
-  return most;
+  return all;
 }
 
 /**
@@ -47,7 +49,7 @@ export function plan({ design, photos, words, format, seed, after }: PlanInput):
   const start = after ?? { slides: 0, photos: 0 };
   const layers: Layer[] = [];
   const recent: Spread[] = [];
-  const most = capacities(design.spreads);
+  const counts = fillings(design.spreads);
   let slides = start.slides;
   let used = 0;
 
@@ -57,8 +59,15 @@ export function plan({ design, photos, words, format, seed, after }: PlanInput):
     const usable = spreads.filter(
       (spread) => spread.photos <= left.length && spread.slides <= room,
     );
-    const placed = (spread: Spread) =>
-      Math.min(left.length, spread.photos + most[room - spread.slides]!);
+    /** How many of the photos find a place when this spread is next. */
+    const placed = (spread: Spread) => {
+      const others = left.length - spread.photos;
+
+      return (
+        spread.photos +
+        Math.max(...[...counts[room - spread.slides]!].filter((count) => count <= others))
+      );
+    };
     // Airy spreads are only good while the rest of the photos still finds a place.
     const target = Math.max(0, ...usable.map(placed));
     let best: { spread: Spread; kit: Kit; order: PhotoMeta[]; cost: number } | undefined;

@@ -21,7 +21,7 @@ import SlideCanvas from "./SlideCanvas.vue";
 import {
   addSlide,
   commit,
-  commitSoon,
+  changeBit,
   doc,
   middleSlide,
   photos,
@@ -535,8 +535,9 @@ function onWheel(event: WheelEvent): void {
   if (adjusting.value && selected.value?.type === "photo") {
     event.preventDefault();
     const layer = selected.value;
-    layer.zoom = Math.min(4, Math.max(1, layer.zoom * Math.exp(-event.deltaY / 500)));
-    commitSoon();
+    changeBit("zoom", () => {
+      layer.zoom = Math.min(4, Math.max(1, layer.zoom * Math.exp(-event.deltaY / 500)));
+    });
   } else if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     // A mouse wheel only turns up and down, but the carousel goes sideways.
     event.preventDefault();
@@ -566,7 +567,7 @@ watch(
   () => scroller.value?.scrollTo({ left: 0 }),
 );
 // A new size of the slides moves another one into the middle, without a scroll event.
-watch([slideWidth, () => doc.value?.slides], () => nextTick(onScroll));
+watch([slideWidth, area, () => doc.value?.slides], () => nextTick(onScroll));
 
 let sizes: ResizeObserver | undefined;
 onMounted(() => {

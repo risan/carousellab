@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted } from "vue";
 import Editor from "./Editor.vue";
 import Start from "./Start.vue";
-import { doc, refreshProjects, saveNow, toast, undo } from "./state";
+import { doc, isUnsaved, refreshProjects, saveNow, toast, undo } from "./state";
 
 /** Links on the home page name a design to start with. */
 const design = new URLSearchParams(location.search).get("design") ?? undefined;
@@ -12,11 +12,21 @@ const onHide = () => {
     void saveNow();
   }
 };
+const onUnload = (event: BeforeUnloadEvent) => {
+  if (isUnsaved()) {
+    void saveNow();
+    event.preventDefault();
+  }
+};
 onMounted(() => {
   void refreshProjects();
+  window.addEventListener("beforeunload", onUnload);
   document.addEventListener("visibilitychange", onHide);
 });
-onBeforeUnmount(() => document.removeEventListener("visibilitychange", onHide));
+onBeforeUnmount(() => {
+  window.removeEventListener("beforeunload", onUnload);
+  document.removeEventListener("visibilitychange", onHide);
+});
 </script>
 
 <template>
