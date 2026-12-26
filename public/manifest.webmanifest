@@ -1,0 +1,13 @@
+{
+  "name": "Longfold",
+  "short_name": "Longfold",
+  "description": "Seamless carousels for Instagram, made on your device",
+  "start_url": "/create",
+  "display": "standalone",
+  "background_color": "#f9cdd8",
+  "theme_color": "#f9cdd8",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

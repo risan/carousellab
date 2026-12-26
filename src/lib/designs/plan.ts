@@ -1,0 +1,86 @@
+import { FORMATS, MAX_SLIDES } from "../formats";
+import { random } from "../random";
+import type { FormatId, Layer, PhotoMeta } from "../types";
+import { Kit, type Design, type Spread, type Words } from "./kit";
+
+interface Plan {
+  slides: number;
+  layers: Layer[];
+  /** How many photos found a place. Instagram takes 20 slides, so very many photos do not fit. */
+  used: number;
+}
+
+interface PlanInput {
+  design: Design;
+  photos: PhotoMeta[];
+  words: Omit<Words, "remarks">;
+  format: FormatId;
+  seed: number;
+  /** Goes on after these slides, without a cover. */
+  after?: { slides: number; photos: number };
+}
+
+/**
+ * Fills a design with photos. For each step it tries every spread that still fits and takes the one that cuts off the
+ * least of the next photos, without showing the same layout twice in a row.
+ */
+export function plan({ design, photos, words, format, seed, after }: PlanInput): Plan {
+  const next = random(seed * 97 + 13);
+  const height = FORMATS[format].height;
+  const start = after ?? { slides: 0, photos: 0 };
+  const layers: Layer[] = [];
+  const recent: Spread[] = [];
+  let slides = start.slides;
+  let used = 0;
+
+  const step = (spreads: Spread[]): boolean => {
+    const left = photos.slice(used);
+    const room = MAX_SLIDES - slides;
+    let best: { spread: Spread; kit: Kit; order: PhotoMeta[]; cost: number } | undefined;
+
+    for (const spread of spreads) {
+      if (spread.photos > left.length || spread.slides > room) {
+        continue;
+      }
+
+      const kit = new Kit(
+        height,
+        { ...words, remarks: design.remarks },
+        { slides, photos: start.photos + used },
+        next,
+      );
+      spread.draw(kit);
+      const { order, loss } = kit.match(left);
+      const age = recent.lastIndexOf(spread);
+      const repeated = age < 0 ? 0 : 1.2 / (recent.length - age);
+      // With many photos, only full spreads get all of them into 20 slides.
+      const crowded = left.length / room - spread.photos / spread.slides;
+      const cost = loss * 2 + repeated + Math.max(0, crowded) * 3 + next() * 0.45;
+
+      if (!best || cost < best.cost) {
+        best = { spread, kit, order, cost };
+      }
+    }
+
+    if (!best) {
+      return false;
+    }
+
+    layers.push(...best.kit.layers(best.order));
+    slides += best.spread.slides;
+    used += best.spread.photos;
+    recent.push(best.spread);
+
+    return true;
+  };
+
+  if (!after) {
+    step(design.covers);
+  }
+
+  while (used < photos.length && step(design.spreads)) {
+    // Each step places the next photos.
+  }
+
+  return { slides: Math.max(1, slides), layers, used };
+}

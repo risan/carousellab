@@ -1,0 +1,107 @@
+import { describe, expect, test } from "vitest";
+import { contrast, mainColors, palettesFrom } from "../../src/lib/color";
+import { nameFiles } from "../../src/lib/export";
+import { focusOf, sourceRect } from "../../src/lib/focus";
+import { FORMATS, changeFormat } from "../../src/lib/formats";
+import { layerAt } from "../../src/lib/geometry";
+import { PALETTES } from "../../src/lib/palettes";
+import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
+import { photo } from "./photo";
+
+const mark = (options: Partial<MarkLayer>): MarkLayer => ({
+  id: "mark",
+  type: "mark",
+  mark: "disc",
+  color: "ink",
+  x: 0,
+  y: 0,
+  w: 100,
+  h: 100,
+  rot: 0,
+  ...options,
+});
+
+describe("colours", () => {
+  test("text is readable on every palette", () => {
+    for (const { name, colors } of Object.values(PALETTES)) {
+      expect(contrast(colors.paper, colors.ink), name).toBeGreaterThan(4.5);
+    }
+  });
+
+  test("text is readable on palettes from any photo", () => {
+    const sets = [["#000000"], ["#ffffff"], ["#ff0000", "#00ff00"], ["#ffff00"], ["#0000ff"]];
+
+    for (const colors of sets) {
+      for (const { name, palette } of palettesFrom(colors)) {
+        expect(contrast(palette.paper, palette.ink), `${name} ${colors}`).toBeGreaterThan(4.5);
+      }
+    }
+  });
+
+  test("the most common colour comes first", () => {
+    const blue = Array.from({ length: 30 }, () => [20, 40, 200, 255]);
+    const red = Array.from({ length: 10 }, () => [200, 20, 20, 255]);
+    const [first, second] = mainColors(new Uint8ClampedArray([...blue, ...red].flat()), 2);
+
+    expect(first).toBe("#1428c8");
+    expect(second).toBe("#c81414");
+  });
+});
+
+describe("focus", () => {
+  test("keeps the subject in the frame", () => {
+    const wide = { ...photo("a", [3000, 1000]), columns: Array.from({ length: 16 }, () => 0) };
+    wide.columns[14] = 1;
+    const focus = focusOf(wide, 1);
+    const { x, w } = sourceRect({ width: 3000, height: 1000 }, 1, { ...focus, zoom: 1 });
+
+    expect(x).toBeLessThan((14 / 16) * 3000);
+    expect(x + w).toBeGreaterThan((15 / 16) * 3000 - 1);
+  });
+
+  test("never shows more than the photo", () => {
+    for (const shape of [0.3, 1, 4]) {
+      for (const at of [0, 1]) {
+        const { x, y, w, h } = sourceRect({ width: 800, height: 600 }, shape, {
+          fx: at,
+          fy: at,
+          zoom: 1.5,
+        });
+
+        expect(w / h).toBeCloseTo(shape);
+        expect(Math.min(x, y)).toBeGreaterThanOrEqual(0);
+        expect(x + w).toBeLessThanOrEqual(800.001);
+        expect(y + h).toBeLessThanOrEqual(600.001);
+      }
+    }
+  });
+});
+
+test("a turned layer is found where it is seen", () => {
+  const long = mark({ x: 0, y: 200, w: 400, h: 100, rot: 90 });
+
+  expect(layerAt([long], 200, 80)?.id).toBe("mark");
+  expect(layerAt([long], 20, 250)).toBeUndefined();
+});
+
+test("another shape keeps full photos full and drawings in shape", () => {
+  const full = { ...mark({ id: "photo", w: 2160, h: 1350 }), type: "photo", frame: "none" };
+  const doc = {
+    format: "portrait",
+    layers: [full as unknown as PhotoLayer, mark({ y: 1250 })],
+  } as unknown as Doc;
+  changeFormat(doc, "story");
+
+  expect(doc.layers[0]).toMatchObject({ y: 0, h: FORMATS.story.height });
+  expect(doc.layers[1]).toMatchObject({ w: 100, h: 100 });
+  expect(doc.format).toBe("story");
+});
+
+test("files have safe names in the order of the slides", () => {
+  const slides = Array.from({ length: 11 }, () => new Blob([], { type: "image/jpeg" }));
+  const names = nameFiles("Été à Paris / 2026?", slides).map(({ name }) => name);
+
+  expect(names[0]).toBe("ete-a-paris-2026-01.jpg");
+  expect(names).toEqual(names.toSorted());
+  expect(nameFiles("東京", slides)[0]!.name).toBe("carousel-01.jpg");
+});

@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import { onMounted, useTemplateRef, watch } from "vue";
+import { plan, whenOf, type Design } from "../lib/designs";
+import { WIDTH, heightOf } from "../lib/formats";
+import { loadFonts } from "../lib/fonts";
+import { PALETTES } from "../lib/palettes";
+import { drawPart } from "../lib/render";
+import type { Doc } from "../lib/types";
+import { darkroom, doc, photos, version } from "./state";
+
+/** Shows a design with the photos of this project, so people choose from their own pictures. */
+const props = defineProps<{ design: Design }>();
+const canvas = useTemplateRef("canvas");
+const plain = { strength: 100, grain: 0 };
+let known = "";
+let shown: Doc | undefined;
+
+function layOut(value: Doc): Doc {
+  const some = value.photos.slice(0, 7).flatMap((id) => photos.get(id)?.meta ?? []);
+  const { design } = props;
+  const title = value.ownTitle ? value.title : design.titles[value.seed % design.titles.length]!;
+  const words = { title, when: whenOf(some) };
+  const result = plan({ design, photos: some, words, format: value.format, seed: value.seed });
+  const texts = result.layers.filter((layer) => layer.type === "text");
+  void loadFonts(texts).then(draw);
+
+  return {
+    ...value,
+    ...result,
+    palette: PALETTES[design.palette].colors,
+    backdrop: design.backdrop,
+    film: { id: "", ...plain },
+  };
+}
+
+function draw(): void {
+  const target = canvas.value;
+
+  if (!target || !shown) {
+    return;
+  }
+
+  const count = Math.min(2, shown.slides);
+  const scale = 0.25;
+  target.width = WIDTH * scale * 2;
+  target.height = heightOf(shown) * scale;
+  const context = target.getContext("2d")!;
+  context.fillStyle = shown.palette.paper;
+  context.fillRect(0, 0, target.width, target.height);
+  const get = (photo: string) => darkroom.get(photo, "", plain);
+  drawPart(context, shown, { get, small: get }, { from: 0, count, scale });
+}
+
+function update(): void {
+  const value = doc.value;
+
+  if (!value) {
+    return;
+  }
+
+  const key = JSON.stringify([
+    value.photos.slice(0, 7),
+    value.format,
+    value.seed,
+    value.ownTitle && value.title,
+  ]);
+
+  if (key !== known) {
+    known = key;
+    shown = layOut(value);
+  }
+
+  draw();
+}
+
+let timer = 0;
+onMounted(update);
+// Every change of the carousel raises the version, but these small pictures can wait.
+watch(version, () => {
+  clearTimeout(timer);
+  timer = window.setTimeout(update, 250);
+});
+</script>
+
+<template>
+  <canvas ref="canvas" class="block w-full rounded-[0.6rem]" />
+</template>
