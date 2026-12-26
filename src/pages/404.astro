@@ -1,0 +1,22 @@
+---
+import Head from "../components/Head.astro";
+import Wordmark from "../editor/Wordmark.vue";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head title="Page not found – Carousel Lab" description="This page does not exist." />
+    <meta name="robots" content="noindex" />
+  </head>
+  <body class="grid min-h-dvh content-center justify-items-center gap-6 bg-rose p-6 text-center font-sans">
+    <a href="/">
+      <Wordmark />
+    </a>
+    <h1 class="font-wide text-4xl font-extrabold sm:text-6xl">This slide is empty</h1>
+    <p class="text-lg">The page does not exist, or it moved.</p>
+    <a href="/create" class="btn btn-main">
+      Make a carousel
+    </a>
+  </body>
+</html>

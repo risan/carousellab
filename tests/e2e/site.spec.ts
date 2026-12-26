@@ -1,0 +1,75 @@
+import { devices } from "@playwright/test";
+import { PHOTOS, expect, openTool, start, test } from "./helpers";
+
+test("the home page leads to every design", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  const missing = await page.evaluate(async () => {
+    const urls = [...document.querySelectorAll("img")].map(({ src }) => src);
+    const links = [...document.querySelectorAll<HTMLAnchorElement>("footer a[href^='/']")];
+    const all = [...urls, ...links.map(({ href }) => href)];
+    const answers = await Promise.all(all.map((url) => fetch(url)));
+
+    return answers.filter(({ ok }) => !ok).map(({ url }) => url);
+  });
+  expect(missing).toEqual([]);
+  await page.getByRole("link", { name: "Use the design Riviera" }).click();
+  await page.locator("input[type=file]").setInputFiles(PHOTOS);
+  await expect(page.locator("[data-design=riviera]")).toHaveAttribute("aria-pressed", "true");
+});
+
+test.describe("on a phone", () => {
+  const { defaultBrowserType: _, ...phone } = devices["iPhone SE"];
+  test.use(phone);
+
+  test("pages fit the screen, and a tap selects", async ({ page }) => {
+    const isTooWide = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+    await page.goto("/");
+    expect(await isTooWide()).toBe(false);
+    await start(page, PHOTOS, "scrapbook");
+    expect(await isTooWide()).toBe(false);
+    const save = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!;
+    expect(save.x + save.width).toBeLessThanOrEqual(phone.viewport.width);
+
+    const slide = (await page.getByTestId("stage").locator("canvas").first().boundingBox())!;
+    await page.touchscreen.tap(slide.x + slide.width / 2, slide.y + slide.height * 0.4);
+    await expect(page.getByTestId("selection")).toBeVisible();
+    await openTool(page, "Photos");
+    await expect(page.getByTestId("selection")).toBeHidden();
+  });
+
+  test("two fingers resize a photo, also when one is next to it", async ({ page }) => {
+    await start(page, PHOTOS, "scrapbook");
+    const slide = (await page.getByTestId("stage").locator("canvas").first().boundingBox())!;
+    const [x, y] = [slide.x + slide.width / 2, slide.y + slide.height * 0.4];
+    await page.touchscreen.tap(x, y);
+    const selection = page.getByTestId("selection");
+    const before = (await selection.boundingBox())!;
+    const touch = await page.context().newCDPSession(page);
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", points: [number, number][]) =>
+      touch.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: points.map(([px, py], id) => ({ x: px, y: py, id })),
+      });
+    const second = before.y + before.height + 25;
+    await send("touchStart", [[x, y]]);
+    await send("touchStart", [
+      [x, y],
+      [x, second],
+    ]);
+
+    for (const step of [10, 20, 30, 40]) {
+      await send("touchMove", [
+        [x, y],
+        [x, second + step],
+      ]);
+    }
+
+    await send("touchEnd", []);
+    const { height } = (await selection.boundingBox())!;
+    expect(height).toBeGreaterThan(before.height * 1.2);
+  });
+});

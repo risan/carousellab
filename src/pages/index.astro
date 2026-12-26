@@ -1,0 +1,282 @@
+---
+import Head from "../components/Head.astro";
+import Wordmark from "../editor/Wordmark.vue";
+import { DESIGNS } from "../lib/designs";
+
+const title = "Carousel Lab – free seamless carousel maker for Instagram";
+const description =
+  "Turn your photos into a seamless Instagram carousel in your browser. 15 finished designs, real film looks, no account, no watermark. Your photos stay on your device.";
+const questions = [
+  {
+    question: "What is a seamless carousel?",
+    answer:
+      "It is a post with many slides that looks like one long picture. A photo, a line or a background starts on one slide and goes on in the next one when you swipe.",
+  },
+  {
+    question: "Is it really free?",
+    answer:
+      "Yes. All designs, fonts, films and sizes are free. There is no watermark, no trial and no account. The source code is open.",
+  },
+  {
+    question: "Where do my photos go?",
+    answer:
+      "Nowhere. Your browser reads them, draws the slides and saves the files on your own phone or computer. The site is not even allowed to send data to another server.",
+  },
+  {
+    question: "How many slides and photos can I use?",
+    answer:
+      "Up to 20 slides, which is also the limit of Instagram. Five to fifteen photos give the best designs. One photo works too.",
+  },
+  {
+    question: "Which sizes can I save?",
+    answer:
+      "Portrait 4:5 (1080 × 1350), tall 3:4 (1080 × 1440), square (1080 × 1080) and story 9:16 (1080 × 1920). Every size can also be saved at double resolution for print.",
+  },
+  {
+    question: "How do I post the slides?",
+    answer:
+      "On a phone, tap Share and choose Instagram, or save the slides to your photos. On a computer, save them as a ZIP file. In Instagram, choose the slides in the order of their numbers.",
+  },
+  {
+    question: "Does it open RAW and HEIC photos?",
+    answer:
+      "Yes. It opens iPhone photos (HEIC) and the RAW files of most cameras, next to JPEG, PNG and WebP.",
+  },
+];
+const FILMS = ["No film", "Portra 400", "Kodachrome 64", "CineStill 800T", "Tri-X 400"];
+const data = [
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    name: "Carousel Lab",
+    url: Astro.site,
+    description,
+    applicationCategory: "DesignApplication",
+    operatingSystem: "Any",
+    offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: questions.map(({ question, answer }) => ({
+      "@type": "Question",
+      name: question,
+      acceptedAnswer: { "@type": "Answer", text: answer },
+    })),
+  },
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head title={title} description={description} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(data)} />
+  </head>
+  <body class="overflow-x-clip bg-rose font-sans">
+    <header class="flex items-center justify-between gap-4 px-5 py-5 sm:px-10">
+      <Wordmark />
+      <a href="/create" class="btn bg-white/60 hover:bg-white">
+        <span>
+          Open<span class="max-sm:sr-only"> the editor</span>
+        </span>
+      </a>
+    </header>
+
+    <main>
+      <section class="grid gap-8 px-5 pt-10 pb-12 sm:px-10 sm:pt-16 lg:grid-cols-[1.5fr_1fr] lg:items-end lg:gap-16">
+        <h1 class="font-wide text-[clamp(2.6rem,7.2vw,6.6rem)] leading-[0.92] font-extrabold text-balance">
+          Swipe, and the picture <span class="wide">goes on</span>
+        </h1>
+        <div class="grid justify-items-start gap-6">
+          <p class="max-w-md text-lg leading-relaxed text-pretty">
+            Carousel Lab turns your photos into a seamless Instagram carousel. Choose the photos,
+            get a finished design, and change what you like.
+          </p>
+          <a href="/create" class="btn btn-main h-14 px-7 text-lg">
+            Make a carousel
+          </a>
+          <p class="text-sm">Free. No account, no watermark. Your photos stay on your device.</p>
+        </div>
+      </section>
+
+      <div class="overflow-x-clip pb-20 sm:pb-28">
+        <div class="hero-strip relative w-max shadow-[0_30px_70px_-30px_rgb(58_10_24/0.55)]">
+          <img
+            src="/designs/scrapbook.webp"
+            width="2721"
+            height="567"
+            alt="A carousel of six slides. Taped photos of a trip to Lisbon run from one slide into the next."
+            class="h-[clamp(19rem,42vw,35.4rem)] w-auto max-w-none"
+            fetchpriority="high"
+          />
+        </div>
+      </div>
+
+      <section class="bg-white py-20 sm:py-28" aria-labelledby="designs">
+        <div class="mb-12 grid gap-3 px-5 sm:px-10">
+          <h2 id="designs" class="font-wide text-4xl font-extrabold sm:text-6xl">
+            {DESIGNS.length} designs, already finished
+          </h2>
+          <p class="max-w-xl text-lg text-pretty">
+            Each one arranges your photos by their shape and finds what matters in them. Pick one to
+            start with it. You can switch at any time.
+          </p>
+        </div>
+        <ul class="grid grid-cols-1 gap-14">
+          {DESIGNS.map(({ id, name, mood }) => (
+            <li>
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 sm:px-10">
+                <h3 class="text-xl font-bold">
+                  {name} <span class="font-normal text-plum-soft">{mood}</span>
+                </h3>
+                <a
+                  href={`/create?design=${id}`}
+                  class="btn btn-soft"
+                  aria-label={`Use the design ${name}`}
+                >
+                  Use this design
+                </a>
+              </div>
+              <div
+                class="strip overflow-x-auto px-5 sm:px-10"
+                tabindex="0"
+                role="group"
+                aria-label={`Slides of ${name}`}
+              >
+                <div class="relative w-max overflow-hidden rounded-lg">
+                  <img
+                    src={`/designs/${id}.webp`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    class="h-[clamp(14rem,24vw,23rem)] w-auto max-w-none"
+                  />
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section class="grid gap-10 px-5 py-20 sm:px-10 sm:py-28" aria-labelledby="films">
+        <div class="grid gap-3">
+          <h2 id="films" class="font-wide text-4xl font-extrabold sm:text-6xl">
+            One photo, five films
+          </h2>
+          <p class="max-w-xl text-lg text-pretty">
+            Carousel Lab simulates real film stock, from soft portrait film to grainy black and
+            white. One film for the whole carousel makes photos from different days look like one
+            set.
+          </p>
+        </div>
+        <figure>
+          <img
+            src="/designs/films.webp"
+            width="1600"
+            height="800"
+            alt="A sea cave and a rocky coast, cut into five parts. Each part has the colours of another film."
+            loading="lazy"
+            class="w-full rounded-lg"
+          />
+          <figcaption class="grid grid-cols-5 gap-1 pt-2 text-xs sm:text-base">
+            {FILMS.map((film) => (
+              <span>{film}</span>
+            ))}
+          </figcaption>
+        </figure>
+        <ul class="grid gap-x-10 gap-y-6 text-lg sm:grid-cols-3">
+          <li>
+            <strong class="block">Colours that fit</strong>
+            18 hand-picked palettes, and three more that Carousel Lab makes from the colours in your
+            photos.
+          </li>
+          <li>
+            <strong class="block">Everything can move</strong>
+            Drag, resize and turn photos, words, tape and drawings. Stretch one photo over two or
+            three slides.
+          </li>
+          <li>
+            <strong class="block">See it before you post it</strong>
+            Swipe through the carousel as people will see it, and check how it looks on your
+            profile.
+          </li>
+        </ul>
+      </section>
+
+      <section class="bg-white px-5 py-20 sm:px-10 sm:py-28" aria-labelledby="questions">
+        <h2 id="questions" class="mb-10 font-wide text-4xl font-extrabold sm:text-6xl">
+          Questions
+        </h2>
+        <div class="max-w-3xl">
+          {questions.map(({ question, answer }) => (
+            <details class="group border-b border-line">
+              <summary class="flex list-none items-center justify-between gap-4 py-5 text-xl font-semibold">
+                {question}
+                <span class="text-2xl font-normal group-open:rotate-45" aria-hidden="true">
+                  +
+                </span>
+              </summary>
+              <p class="max-w-2xl pb-6 text-lg leading-relaxed text-pretty">{answer}</p>
+            </details>
+          ))}
+        </div>
+        <a href="/create" class="btn btn-main mt-14 h-14 px-7 text-lg">
+          Make a carousel
+        </a>
+      </section>
+    </main>
+
+    <footer class="flex flex-wrap gap-x-8 gap-y-3 px-5 py-10 sm:px-10">
+      <a class="underline underline-offset-4" href="https://github.com/risan/carousellab">
+        Source code
+      </a>
+      <a class="underline underline-offset-4" href="/licenses.txt">
+        Licences
+      </a>
+      <a class="underline underline-offset-4" href="/samples/about.txt">
+        Sample photos
+      </a>
+      <a class="underline underline-offset-4" href="https://filmlab.risanb.com">
+        Film Lab
+      </a>
+      <p class="w-full text-sm">
+        Carousel Lab is not connected to Instagram or to any maker of film. Their names are
+        trademarks of their owners.
+      </p>
+    </footer>
+  </body>
+</html>
+
+<style>
+  /* The letters open like a folded sheet. */
+  .wide {
+    font-stretch: 150%;
+  }
+
+  .hero-strip {
+    margin-left: clamp(1.25rem, 4vw, 2.5rem);
+  }
+
+  .strip {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-rose) transparent;
+  }
+
+  /* The strip goes sideways while the page scrolls, like a swipe. */
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: scroll()) {
+      .hero-strip {
+        animation: swipe linear both;
+        animation-timeline: scroll();
+        animation-range: 0 110vh;
+      }
+    }
+  }
+
+  @keyframes swipe {
+    to {
+      transform: translateX(calc(-100% + 92vw));
+    }
+  }
+</style>

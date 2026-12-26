@@ -1,0 +1,134 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans/wght.css";
+@import "@fontsource-variable/anybody/wdth.css";
+
+/* The tools stand next to the slides on wide screens, and on a phone that lies on its side. */
+@custom-variant side {
+  @media (width >= 48rem), (orientation: landscape) and (height < 32rem) {
+    @slot;
+  }
+}
+
+/* Too low for five tools of the normal size below each other. */
+@custom-variant short {
+  @media (orientation: landscape) and (height < 26rem) {
+    @slot;
+  }
+}
+
+@custom-variant not-side {
+  @media (width < 48rem) and (orientation: portrait), (width < 48rem) and (height >= 32rem) {
+    @slot;
+  }
+}
+
+@theme {
+  --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-wide: "Anybody Variable", "Instrument Sans Variable", sans-serif;
+  --color-plum: #3a0a18;
+  --color-plum-soft: #7b4c59;
+  --color-rose: #f9cdd8;
+  --color-petal: #fdf1f3;
+  --color-stage: #eee6e8;
+  --color-line: #ead9dd;
+  --color-tomato: #d92f1f;
+}
+
+@layer base {
+  html {
+    color: var(--color-plum);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled),
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-tomato);
+    outline-offset: 2px;
+  }
+
+  input[type="range"] {
+    accent-color: var(--color-plum);
+  }
+}
+
+@utility btn {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 0.75rem;
+  padding-inline: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s;
+
+  /* Long ones break on a small phone. */
+  @media (width < 25rem) {
+    padding-block: 0.35rem;
+    white-space: normal;
+  }
+
+  &:disabled {
+    opacity: 0.35;
+  }
+}
+
+@utility btn-main {
+  background: var(--color-tomato);
+  color: white;
+
+  &:hover:not(:disabled) {
+    background: #bd2315;
+  }
+}
+
+@utility btn-soft {
+  background: var(--color-petal);
+
+  &:hover:not(:disabled) {
+    background: var(--color-rose);
+  }
+}
+
+@utility btn-bare {
+  &:hover:not(:disabled) {
+    background: var(--color-petal);
+  }
+}
+
+/* A choice in a grid. The chosen one gets a ring, which does not move its neighbours. */
+@utility choice {
+  border-radius: 0.6rem;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+
+  &:hover {
+    outline-color: var(--color-rose);
+  }
+
+  &[aria-pressed="true"] {
+    outline-color: var(--color-tomato);
+  }
+
+  &:focus-visible {
+    outline-color: var(--color-plum);
+  }
+}
+
+@utility heading {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

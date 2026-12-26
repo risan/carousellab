@@ -1,0 +1,23 @@
+---
+import Head from "../components/Head.astro";
+import App from "../editor/App.vue";
+import "../styles/fonts.css";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <Head
+      title="Make a carousel – Carousel Lab"
+      description="Choose your photos and get a finished seamless carousel for Instagram. Free, without an account, and your photos stay on your device."
+    />
+  </head>
+  <body class="font-sans">
+    <App client:only="vue">
+      <p slot="fallback" class="grid min-h-dvh place-items-center bg-rose text-lg">
+        Opening Carousel Lab…
+      </p>
+    </App>
+    <noscript>Carousel Lab makes the slides on your own device, so it needs JavaScript.</noscript>
+  </body>
+</html>

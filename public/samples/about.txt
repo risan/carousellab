@@ -1,0 +1,17 @@
+The sample photos are from Unsplash and free to use under the Unsplash licence: https://unsplash.com/license
+They were made smaller for this site.
+
+cove          Stefan Kunze         https://unsplash.com/photos/1-C334jLxG0
+tram          POR7O                https://unsplash.com/photos/mS1pAG_bi5Y
+oranges       Brian Jimenez        https://unsplash.com/photos/ch-mPpglKjQ
+palms         Thomas Lefebvre      https://unsplash.com/photos/V63oM8OPJSo
+van           Kyle Szegedi         https://unsplash.com/photos/tRQfEwP5P_0
+alley         Afroz Nawaf          https://unsplash.com/photos/dSyWD7oRns8
+bicycle       Brennan Ehrhardt     https://unsplash.com/photos/HALe2SmkWAI
+lighthouse    Joshua Hibbert       https://unsplash.com/photos/Pn6iimgM-wo
+shore         Sarah Bürvenich      https://unsplash.com/photos/vigsqYux_-8
+strawberries  veeterzy             https://unsplash.com/photos/OJJIaFZOeX4
+ladder        Griffin Keller       https://unsplash.com/photos/leHDA08Lbpc
+lifeguard     Gabriel Santiago     https://unsplash.com/photos/KWkMiUIxcD0
+field         Alexander Shustov    https://unsplash.com/photos/2FrX56QL7P8
+cups          André Freitas        https://unsplash.com/photos/uu5PfAzu0s4

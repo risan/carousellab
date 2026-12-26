@@ -1,0 +1,16 @@
+// Puts the licences of everything in the built site into one file, as those licences ask for.
+import { readFileSync, writeFileSync } from "node:fs";
+
+const { dependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+const parts = Object.keys(dependencies).map((name) => {
+  const folder = `node_modules/${name}`;
+  const { version, homepage = "" } = JSON.parse(readFileSync(`${folder}/package.json`, "utf8"));
+  // Film Lab has more parts inside, and ships one file with all their licences.
+  const file = name === "@risan/filmlab" ? "dist/licenses.txt" : "LICENSE";
+
+  return `${name} ${version}\n${homepage}\n\n${readFileSync(`${folder}/${file}`, "utf8")}`;
+});
+const own = `Carousel Lab\nhttps://github.com/risan/carousellab\n\n${readFileSync("LICENSE", "utf8")}`;
+const photos = readFileSync("public/samples/about.txt", "utf8");
+
+writeFileSync("dist/licenses.txt", [own, photos, ...parts].join(`\n\n${"=".repeat(100)}\n\n`));
