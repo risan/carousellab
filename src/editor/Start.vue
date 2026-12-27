@@ -3,16 +3,23 @@ import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { loadSamples } from "../lib/samples";
 import AddPhotos from "./AddPhotos.vue";
 import Icon from "./Icon.vue";
+import KindPicker from "./KindPicker.vue";
 import { importing, openProject, projects, removeProject, say, startProject } from "./state";
 import Wordmark from "./Wordmark.vue";
 
-const props = defineProps<{ design?: string }>();
+const props = defineProps<{ design?: string; isGrid: boolean }>();
+const isGrid = ref(props.isGrid);
 const isOver = ref(false);
 const isLoading = ref(false);
 const asked = ref<string>();
 const covers = shallowRef(new Map<string, string>());
 
-const start = (files: File[] | Promise<File[]>) => startProject(files, props.design);
+/** The design of the link counts only for what it was made for. */
+const start = (files: File[] | Promise<File[]>) =>
+  startProject(files, {
+    design: isGrid.value === props.isGrid ? props.design : undefined,
+    isGrid: isGrid.value,
+  });
 
 function drop(event: DragEvent): void {
   isOver.value = false;
@@ -82,14 +89,21 @@ onBeforeUnmount(forget);
           />
         </template>
         <template v-else>
+          <KindPicker v-model="isGrid" class="w-full max-w-sm" />
           <h1
             class="max-w-xl text-4xl leading-[1.05] font-bold tracking-tight text-balance sm:text-5xl"
           >
-            Choose your photos
+            {{ isGrid ? "Choose one photo, or more" : "Choose your photos" }}
           </h1>
           <p class="max-w-md text-lg text-pretty">
-            Five to fifteen work best. They get a finished design right away, and you can change
-            everything.
+            <template v-if="isGrid">
+              They become one large picture over the grid of your profile. Each part of it is a
+              post.
+            </template>
+            <template v-else>
+              Five to fifteen work best. They get a finished design right away, and you can change
+              everything.
+            </template>
           </p>
           <AddPhotos class="btn btn-main h-13 px-6 text-lg" @files="start">
             <Icon name="photos" />
@@ -108,7 +122,7 @@ onBeforeUnmount(forget);
       </div>
 
       <section v-if="projects.length && !importing.total" class="grid gap-4">
-        <h2 class="text-xl font-bold">Your carousels</h2>
+        <h2 class="text-xl font-bold">Your projects</h2>
         <ul class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="{ id, doc } in projects" :key="id" class="grid gap-2">
             <button
@@ -121,7 +135,8 @@ onBeforeUnmount(forget);
                 v-if="covers.get(id)"
                 :src="covers.get(id)"
                 alt=""
-                class="h-36 w-full object-cover object-left"
+                class="h-36 w-full"
+                :class="doc.rows ? 'object-contain py-2' : 'object-cover object-left'"
               />
               <span v-else class="block h-36" />
             </button>

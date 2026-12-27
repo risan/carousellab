@@ -1,6 +1,6 @@
 // For example /showcase?design=gallery&seed=2&format=square&photos=14&film=1&scale=0.3
 import { Darkroom } from "../src/lib/darkroom";
-import { designOf, plan, whenOf } from "../src/lib/designs";
+import { DESIGNS, gridOf, plan, planGrid, whenOf } from "../src/lib/designs";
 import { toBlob } from "../src/lib/canvas";
 import { loadFonts } from "../src/lib/fonts";
 import { WIDTH, heightOf } from "../src/lib/formats";
@@ -11,7 +11,11 @@ import { SAMPLES, loadSamples } from "../src/lib/samples";
 import type { Doc, FormatId } from "../src/lib/types";
 
 const query = new URLSearchParams(location.search);
-const design = designOf(query.get("design") ?? "");
+const id = query.get("design");
+const grid = gridOf(id ?? "");
+const carousel = DESIGNS.find((entry) => entry.id === id) ?? DESIGNS[0]!;
+const design = grid ?? carousel;
+const rows = Number(query.get("rows") ?? 3);
 const seed = Number(query.get("seed") ?? 1);
 const format = (query.get("format") ?? "portrait") as FormatId;
 const scale = Number(query.get("scale") ?? 0.3);
@@ -34,7 +38,9 @@ const metas = photos.map(({ meta }, i) =>
 );
 const title = query.get("title") ?? design.titles[seed % design.titles.length]!;
 const words = { title, when: query.get("when") ?? whenOf(metas) };
-const result = plan({ design, photos: metas, words, format, seed });
+const result = grid
+  ? planGrid({ design: grid, photos: metas, words, rows, seed })
+  : plan({ design: carousel, photos: metas, words, format, seed });
 const film = { id: query.has("film") ? design.film : "", strength: 100, grain: 60 };
 const doc: Doc = {
   version: 1,
@@ -46,6 +52,7 @@ const doc: Doc = {
   film,
   palette: PALETTES[(query.get("palette") ?? design.palette) as PaletteId].colors,
   slides: result.slides,
+  rows: grid && rows,
   layers: result.layers,
   backdrop: design.backdrop,
   photos: metas.map(({ id }) => id),

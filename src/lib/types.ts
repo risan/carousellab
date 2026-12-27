@@ -132,6 +132,11 @@ export interface Doc {
   seed: number;
   format: FormatId;
   slides: number;
+  /**
+   * Only for a picture over the profile grid: how many rows of posts it has. Each slide is then a column of the grid, and
+   * the format is not used.
+   */
+  rows?: number;
   palette: Palette;
   backdrop: BackdropKind;
   film: FilmChoice;

@@ -49,7 +49,8 @@ export interface Spread {
   draw: (kit: Kit) => void;
 }
 
-export interface Design {
+/** What every design has. */
+export interface Look {
   id: string;
   name: string;
   /** A few words for the list of designs. */
@@ -63,8 +64,17 @@ export interface Design {
   titles: string[];
   /** Small remarks that fit any photo. They stand where a date would be when the photos have none. */
   remarks: string[];
+}
+
+export interface Design extends Look {
   covers: Spread[];
   spreads: Spread[];
+}
+
+/** A design for one picture over the profile grid. */
+export interface GridDesign extends Look {
+  /** Gets the shapes of all photos (width divided by height), and never makes more frames than there are photos. */
+  draw: (kit: Kit, shapes: number[]) => void;
 }
 
 export const spread = (slides: number, photos: number, draw: Spread["draw"]): Spread => ({

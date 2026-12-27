@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef, watch } from "vue";
-import { plan, whenOf, type Design } from "../lib/designs";
-import { WIDTH, heightOf } from "../lib/formats";
+import { plan, planGrid, whenOf } from "../lib/designs";
+import type { Design, GridDesign } from "../lib/designs/kit";
+import { COLUMNS, WIDTH, heightOf } from "../lib/formats";
 import { loadFonts } from "../lib/fonts";
 import { PALETTES } from "../lib/palettes";
 import { drawPart } from "../lib/render";
@@ -9,18 +10,25 @@ import type { Doc } from "../lib/types";
 import { darkroom, doc, photos, version } from "./state";
 
 /** Shows a design with the photos of this project, so people choose from their own pictures. */
-const props = defineProps<{ design: Design }>();
+const props = defineProps<{ design: Design | GridDesign }>();
 const canvas = useTemplateRef("canvas");
 const plain = { strength: 100, grain: 0 };
 let known = "";
 let shown: Doc | undefined;
 
+/** A carousel shows only its first slides here, but a grid shows everything. */
+const shownPhotos = (value: Doc) => (value.rows ? value.photos : value.photos.slice(0, 7));
+
 function layOut(value: Doc): Doc {
-  const some = value.photos.slice(0, 7).flatMap((id) => photos.get(id)?.meta ?? []);
+  const some = shownPhotos(value).flatMap((id) => photos.get(id)?.meta ?? []);
   const { design } = props;
   const title = value.ownTitle ? value.title : design.titles[value.seed % design.titles.length]!;
   const words = { title, when: whenOf(some) };
-  const result = plan({ design, photos: some, words, format: value.format, seed: value.seed });
+  const { format, seed, rows = 1 } = value;
+  const result =
+    "draw" in design
+      ? planGrid({ design, photos: some, words, rows, seed })
+      : plan({ design, photos: some, words, format, seed });
   const texts = result.layers.filter((layer) => layer.type === "text");
   void loadFonts(texts).then(draw);
 
@@ -40,9 +48,10 @@ function draw(): void {
     return;
   }
 
-  const count = Math.min(2, shown.slides);
-  const scale = 0.25;
-  target.width = WIDTH * scale * 2;
+  const most = shown.rows ? COLUMNS : 2;
+  const count = Math.min(most, shown.slides);
+  const scale = 0.5 / most;
+  target.width = WIDTH * scale * most;
   target.height = heightOf(shown) * scale;
   const context = target.getContext("2d")!;
   context.fillStyle = shown.palette.paper;
@@ -59,8 +68,9 @@ function update(): void {
   }
 
   const key = JSON.stringify([
-    value.photos.slice(0, 7),
+    shownPhotos(value),
     value.format,
+    value.rows,
     value.seed,
     value.ownTitle && value.title,
   ]);

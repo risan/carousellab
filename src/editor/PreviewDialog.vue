@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
-import { heightOf, WIDTH } from "../lib/formats";
+import { COLUMNS, heightOf, WIDTH } from "../lib/formats";
 import Dialog from "./Dialog.vue";
 import Icon from "./Icon.vue";
 import SlideCanvas from "./SlideCanvas.vue";
 import { doc } from "./state";
 
 const emit = defineEmits<{ close: []; save: [] }>();
-const view = ref<"feed" | "profile">("feed");
+const view = ref<"feed" | "profile">(doc.value!.rows ? "profile" : "feed");
 const strip = useTemplateRef("strip");
 const width = ref(360);
 const slide = ref(0);
@@ -42,7 +42,7 @@ onBeforeUnmount(() => sizes?.disconnect());
 
 <template>
   <Dialog title="How it will look" @close="emit('close')">
-    <div class="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-petal p-1">
+    <div v-if="!doc!.rows" class="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-petal p-1">
       <button
         v-for="[id, name] in [
           ['feed', 'Swipe through it'],
@@ -107,7 +107,25 @@ onBeforeUnmount(() => sizes?.disconnect());
       </div>
     </div>
 
-    <div v-if="view === 'profile'" class="mb-4">
+    <div v-if="doc!.rows" class="mb-4">
+      <div class="grid grid-cols-3 gap-0.5 overflow-hidden rounded-lg" data-testid="profile">
+        <div v-for="i in COLUMNS" :key="i" class="relative">
+          <SlideCanvas :slide="i - 1" :width="200" class="h-auto w-full" />
+          <span
+            v-for="cut in doc!.rows - 1"
+            :key="cut"
+            class="absolute inset-x-0 h-0.5 -translate-y-1/2 bg-white"
+            :style="{ top: `${(cut / doc!.rows) * 100}%` }"
+          />
+        </div>
+        <!-- The posts that are there already. -->
+        <div v-for="i in COLUMNS" :key="`old-${i}`" class="aspect-3/2 bg-[#e6dcdf]" />
+      </div>
+      <p class="mt-3 text-sm text-plum-soft">
+        Your profile, with {{ COLUMNS * doc!.rows }} new posts above the older ones.
+      </p>
+    </div>
+    <div v-else-if="view === 'profile'" class="mb-4">
       <!-- The profile shows only the middle of the first slide, in the shape 3:4. -->
       <div class="grid grid-cols-3 gap-0.5 overflow-hidden rounded-lg">
         <div
@@ -124,7 +142,7 @@ onBeforeUnmount(() => sizes?.disconnect());
 
     <button type="button" class="btn btn-main w-full" @click="emit('save')">
       <Icon name="save" />
-      Save the slides
+      Save the {{ doc!.rows ? "posts" : "slides" }}
     </button>
   </Dialog>
 </template>

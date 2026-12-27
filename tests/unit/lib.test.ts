@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { contrast, mainColors, palettesFrom } from "../../src/lib/color";
 import { nameFiles } from "../../src/lib/export";
 import { focusOf, sourceRect } from "../../src/lib/focus";
-import { FORMATS, changeFormat } from "../../src/lib/formats";
+import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
 import { PALETTES } from "../../src/lib/palettes";
 import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
@@ -95,6 +95,18 @@ test("another shape keeps full photos full and drawings in shape", () => {
   expect(doc.layers[0]).toMatchObject({ y: 0, h: FORMATS.story.height });
   expect(doc.layers[1]).toMatchObject({ w: 100, h: 100 });
   expect(doc.format).toBe("story");
+});
+
+test("a grid is posted from its last tile to its first, a carousel from its first slide", () => {
+  expect(partsOf({ slides: 2 })).toEqual([
+    { slide: 0, row: 0 },
+    { slide: 1, row: 0 },
+  ]);
+  expect(partsOf({ slides: 3, rows: 1 }).map(({ slide }) => slide)).toEqual([2, 1, 0]);
+  const parts = partsOf({ slides: 3, rows: 3 });
+  expect(parts).toHaveLength(9);
+  expect(parts[0]).toEqual({ slide: 2, row: 2 });
+  expect(parts[8]).toEqual({ slide: 0, row: 0 });
 });
 
 test("files have safe names in the order of the slides", () => {

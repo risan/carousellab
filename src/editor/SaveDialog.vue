@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { download, exportSlides, nameFiles, zipFiles, type ExportOptions } from "../lib/export";
 import { loadFonts } from "../lib/fonts";
-import { WIDTH, heightOf } from "../lib/formats";
+import { WIDTH, partsOf, postHeightOf } from "../lib/formats";
 import type { Doc } from "../lib/types";
 import Dialog from "./Dialog.vue";
 import Icon from "./Icon.vue";
@@ -22,7 +22,21 @@ let work: AbortController | undefined;
 const size = computed(() => {
   const { scale } = options.value;
 
-  return `${WIDTH * scale} × ${heightOf(doc.value!) * scale}`;
+  return `${WIDTH * scale} × ${postHeightOf(doc.value!) * scale}`;
+});
+const count = computed(() => partsOf(doc.value!).length);
+/** What each picture is called. */
+const one = computed(() => (doc.value!.rows ? "post" : "slide"));
+const many = computed(() => `${one.value}s`);
+/** In a grid, the pictures stand where the profile will show them, and that is the other way round. */
+const shown = computed(() => {
+  const all = links.value.map((link, i) => ({
+    ...link,
+    name: files.value[i]!.name,
+    number: i + 1,
+  }));
+
+  return doc.value!.rows ? all.toReversed() : all;
 });
 /** Phones share right into Instagram. Computers get one file with all slides. */
 const canShare = computed(
@@ -90,8 +104,8 @@ async function make(withFilm = true): Promise<void> {
       withFilm &&
       (value.film.id !== "" || value.layers.some((layer) => layer.type === "photo" && layer.film));
     problem.value = canSkipFilm.value
-      ? "The slides could not be made. Your browser may not be able to develop film."
-      : "The slides could not be made. Close other tabs or choose the smaller size, then try again.";
+      ? `The ${many.value} could not be made. Your browser may not be able to develop film.`
+      : `The ${many.value} could not be made. Close other tabs or choose the smaller size, then try again.`;
   } finally {
     if (work === mine) {
       done.value = undefined;
@@ -121,7 +135,7 @@ async function saveAll(): Promise<void> {
     }
 
     console.error(error);
-    problem.value = "The ZIP file could not be made. Tap each slide above to save it.";
+    problem.value = `The ZIP file could not be made. Tap each ${one.value} above to save it.`;
   } finally {
     isPacking.value = false;
   }
@@ -133,7 +147,7 @@ async function share(): Promise<void> {
   } catch (error) {
     // Closing the share menu is not a problem.
     if (!(error instanceof DOMException && error.name === "AbortError")) {
-      problem.value = "Your phone could not share the slides. Save them instead.";
+      problem.value = `Your phone could not share the ${many.value}. Save them instead.`;
     }
   }
 }
@@ -144,7 +158,7 @@ onBeforeUnmount(forget);
 </script>
 
 <template>
-  <Dialog title="Save the slides" @close="emit('close')">
+  <Dialog :title="`Save the ${many}`" @close="emit('close')">
     <div class="grid gap-5">
       <fieldset class="grid grid-cols-2 gap-3" :disabled="done !== undefined">
         <label class="grid min-w-0 gap-1.5 text-sm">
@@ -171,21 +185,40 @@ onBeforeUnmount(forget);
         </label>
       </fieldset>
       <p class="text-sm text-plum-soft">
-        {{ doc!.slides }} {{ doc!.slides === 1 ? "slide" : "slides" }} of {{ size }} pixels. No
-        watermark, and nothing leaves your device.
+        {{ count }} {{ count === 1 ? one : many }} of {{ size }} pixels. No watermark, and nothing
+        leaves your device.
       </p>
 
-      <div v-if="files.length" class="flex gap-2 overflow-x-auto pb-1" data-testid="saved">
+      <div
+        v-if="files.length"
+        :class="
+          doc!.rows
+            ? 'mx-auto grid w-full max-w-60 grid-cols-3 gap-0.5'
+            : 'flex gap-2 overflow-x-auto pb-1'
+        "
+        data-testid="saved"
+      >
         <a
-          v-for="({ file, preview }, i) in links"
+          v-for="{ file, preview, name, number } in shown"
           :key="file"
           :href="file"
-          :download="files[i]!.name"
-          class="shrink-0 text-center text-[0.8125rem] text-plum-soft"
-          :title="`Save slide ${i + 1}`"
+          :download="name"
+          class="relative shrink-0 text-center text-[0.8125rem] text-plum-soft"
+          :title="`Save ${one} ${number}`"
         >
-          <img :src="preview" :alt="`Slide ${i + 1}`" class="mb-1 h-32 rounded-md" />
-          {{ i + 1 }}
+          <img
+            :src="preview"
+            :alt="`${doc!.rows ? 'Post' : 'Slide'} ${number}`"
+            :class="doc!.rows ? 'w-full' : 'mb-1 h-32 rounded-md'"
+          />
+          <span
+            :class="
+              doc!.rows
+                ? 'absolute right-1 bottom-1 grid size-6 place-items-center rounded-full bg-white font-semibold text-plum'
+                : ''
+            "
+            >{{ number }}</span
+          >
         </a>
       </div>
       <p v-if="problem" class="rounded-xl bg-petal p-3 text-sm" role="alert">{{ problem }}</p>
@@ -199,22 +232,22 @@ onBeforeUnmount(forget);
       </button>
 
       <div v-if="done !== undefined" class="grid gap-2" role="status">
-        <progress class="h-2 w-full accent-tomato" :value="done" :max="doc!.slides" />
+        <progress class="h-2 w-full accent-tomato" :value="done" :max="count" />
         <span class="text-sm"
-          >Making slide {{ Math.min(done + 1, doc!.slides) }} of {{ doc!.slides }}…</span
+          >Making {{ one }} {{ Math.min(done + 1, count) }} of {{ count }}…</span
         >
       </div>
       <p v-else-if="importing.total" class="text-sm" role="status">
         Reading photo {{ Math.min(importing.done + 1, importing.total) }} of {{ importing.total }}.
-        Then you can make the slides.
+        Then you can make the {{ many }}.
       </p>
       <button v-else-if="!files.length" type="button" class="btn btn-main" @click="make()">
-        Make the slides
+        Make the {{ many }}
       </button>
       <template v-else>
         <button v-if="canShare" type="button" class="btn btn-main" @click="share">
           <Icon name="share" />
-          Share to Instagram or Photos
+          {{ doc!.rows ? "Share or save to Photos" : "Share to Instagram or Photos" }}
         </button>
         <button
           type="button"
@@ -224,9 +257,21 @@ onBeforeUnmount(forget);
           @click="saveAll"
         >
           <Icon name="save" />
-          {{ files.length === 1 ? "Save the slide" : "Save all as a ZIP file" }}
+          {{ files.length === 1 ? `Save the ${one}` : "Save all as a ZIP file" }}
         </button>
-        <p class="text-sm text-plum-soft">
+        <ol v-if="doc!.rows" class="grid list-decimal gap-1 pl-5 text-sm text-plum-soft">
+          <li>In Instagram, make a separate post of each picture. Do not put them in one post.</li>
+          <li>
+            Begin with number 1, at the bottom right, and go on in the order of the numbers. The
+            newest post comes first on your profile, so number {{ count }} completes the picture.
+          </li>
+          <li>If Instagram crops a picture, tap the frame icon.</li>
+          <li>
+            Every later post moves the picture by one place. After three more posts it fits together
+            again.
+          </li>
+        </ol>
+        <p v-else class="text-sm text-plum-soft">
           In Instagram, choose the slides in the order of their numbers.
           <template v-if="doc!.format !== 'square'"
             >Then tap the frame icon, so that it does not crop them.</template

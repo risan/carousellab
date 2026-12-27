@@ -1,11 +1,21 @@
 import { computed, reactive, ref, shallowReactive, shallowRef, watch } from "vue";
 import { toBlob } from "../lib/canvas";
 import { Darkroom } from "../lib/darkroom";
-import { DESIGNS, designOf, followPhoto, plan, whenOf } from "../lib/designs";
+import {
+  DESIGNS,
+  designOf,
+  firstDesign,
+  followPhoto,
+  gridOf,
+  plan,
+  planGrid,
+  whenOf,
+} from "../lib/designs";
 import { focusOf } from "../lib/focus";
 import { loadFonts } from "../lib/fonts";
-import { MAX_SLIDES, WIDTH, changeFormat, heightOf } from "../lib/formats";
+import { COLUMNS, MAX_SLIDES, TILE, WIDTH, changeFormat, heightOf } from "../lib/formats";
 import { innerRect } from "../lib/frames";
+import type { Rect } from "../lib/geometry";
 import { MARKS } from "../lib/marks";
 import { PALETTES } from "../lib/palettes";
 import { readPhoto, type Photo } from "../lib/photos";
@@ -233,8 +243,8 @@ async function save(): Promise<boolean> {
     if (mine === session) {
       problem.value =
         error instanceof ConflictError
-          ? "This carousel was changed or deleted in another tab. Close it here, then open it again."
-          : "Your browser has no room to keep this carousel. Save the slides before you close the page.";
+          ? "This project was changed or deleted in another tab. Close it here, then open it again."
+          : "Your browser has no room to keep this project. Save the pictures before you close the page.";
     }
 
     return false;
@@ -279,7 +289,7 @@ async function makeCover(value: Doc, stamp: string): Promise<void> {
       return picture ?? plain.get(photo);
     };
     const canvas = document.createElement("canvas");
-    const scale = 0.3;
+    const scale = value.rows ? 0.15 : 0.3;
     canvas.width = WIDTH * scale * count;
     canvas.height = heightOf(value) * scale;
     drawPart(canvas.getContext("2d")!, value, { get, small: get }, { from: 0, count, scale });
@@ -344,7 +354,7 @@ export async function openProject(id: string): Promise<void> {
     }
 
     if (!found) {
-      say("This carousel was deleted in another tab.");
+      say("This project was deleted in another tab.");
       await refreshProjects();
 
       return;
@@ -364,11 +374,11 @@ export async function openProject(id: string): Promise<void> {
         }
       }
 
-      say("Your browser has lost some photos of this carousel. Their frames are empty now.");
+      say("Your browser has lost some photos of this project. Their frames are empty now.");
     }
   } catch (error) {
     console.error(error);
-    say("This carousel could not be opened. Reload the page and try again.");
+    say("This project could not be opened. Reload the page and try again.");
   }
 }
 
@@ -424,7 +434,7 @@ export async function leaveProject(): Promise<void> {
 export async function removeProject(id: string): Promise<void> {
   await deleteProject(id).catch((error: unknown) => {
     console.error(error);
-    say("This carousel could not be deleted. Reload the page and try again.");
+    say("This project could not be deleted. Reload the page and try again.");
   });
   await refreshProjects();
 }
@@ -477,7 +487,7 @@ async function readAll(files: File[], isWanted: () => boolean): Promise<Photo[]>
 
 export async function startProject(
   files: File[] | Promise<File[]>,
-  design = DESIGNS[0]!.id,
+  { design, isGrid = false }: { design?: string; isGrid?: boolean } = {},
 ): Promise<void> {
   const mine = ++session;
   const isWanted = () => mine === session;
@@ -491,7 +501,7 @@ export async function startProject(
     version: 1,
     id: newId(),
     title: "",
-    design,
+    design: "",
     seed: 1,
     format: "portrait",
     slides: 1,
@@ -506,7 +516,7 @@ export async function startProject(
     updated: Date.now(),
   };
   openDoc(value, added);
-  applyDesign(doc.value!, design);
+  applyDesign(doc.value!, design ?? firstDesign(isGrid, added.length));
   // The first layout is where undo ends.
   current = JSON.stringify(doc.value);
   await saveNow();
@@ -518,28 +528,30 @@ export async function startProject(
 
 const metas = (value: Doc): PhotoMeta[] => value.photos.flatMap((id) => photos.get(id)?.meta ?? []);
 
-function reportLeft(count: number): void {
+function reportLeft(value: Doc, count: number): void {
   if (count > 0) {
-    say(
-      `Instagram takes ${MAX_SLIDES} slides, so ${count} ${count === 1 ? "photo has" : "photos have"} no place.`,
-    );
+    const reason = value.rows
+      ? "This design shows fewer photos"
+      : `Instagram takes ${MAX_SLIDES} slides`;
+    say(`${reason}, so ${count} ${count === 1 ? "photo has" : "photos have"} no place.`);
   }
 }
+
+const carouselOf = (id: string) => DESIGNS.find((design) => design.id === id) ?? DESIGNS[0]!;
 
 /** Lays out all photos again. */
 function layOut(value: Doc): void {
   const all = metas(value);
-  const result = plan({
-    design: designOf(value.design),
-    photos: all,
-    words: { title: value.title, when: whenOf(all) },
-    format: value.format,
-    seed: value.seed,
-  });
+  const grid = gridOf(value.design);
+  const { format, seed } = value;
+  const words = { title: value.title, when: whenOf(all) };
+  const result = grid
+    ? planGrid({ design: grid, photos: all, words, rows: value.rows!, seed })
+    : plan({ design: carouselOf(value.design), photos: all, words, format, seed });
   value.layers = result.layers;
   value.slides = result.slides;
   value.touched = false;
-  reportLeft(all.length - result.used);
+  reportLeft(value, all.length - result.used);
 }
 
 function applyDesign(value: Doc, id: string): void {
@@ -547,6 +559,7 @@ function applyDesign(value: Doc, id: string): void {
   value.design = id;
   value.palette = { ...PALETTES[design.palette].colors };
   value.backdrop = design.backdrop;
+  value.rows = gridOf(id) && (value.rows ?? 3);
 
   if (!value.ownTitle) {
     value.title = design.titles[value.seed % design.titles.length]!;
@@ -617,6 +630,34 @@ export function setPalette(palette: Palette): void {
   commit(false);
 }
 
+/** Between a carousel and one picture over the profile grid. */
+export function setKind(isGrid: boolean): void {
+  const value = doc.value!;
+
+  if (isGrid !== Boolean(value.rows)) {
+    chooseDesign(firstDesign(isGrid, value.photos.length));
+  }
+}
+
+export function setRows(rows: number): void {
+  const value = doc.value!;
+
+  if (rows === value.rows) {
+    return;
+  }
+
+  const wasTouched = value.touched;
+  value.rows = rows;
+  // Frames for three rows would be stretched too much in one.
+  layOut(value);
+  selectedId.value = undefined;
+  commit(false);
+
+  if (wasTouched) {
+    say("The new layout has replaced your changes.", true);
+  }
+}
+
 export function setFormat(format: FormatId): void {
   const value = doc.value!;
 
@@ -650,9 +691,13 @@ export async function addPhotos(files: File[]): Promise<void> {
     value.photos.push(photo.meta.id);
   }
 
-  if (value.touched) {
+  if (value.touched && value.rows) {
+    say(
+      "Your layout stays as it is. To use a new photo, select a frame and choose the photo there.",
+    );
+  } else if (value.touched) {
     const result = plan({
-      design: designOf(value.design),
+      design: carouselOf(value.design),
       photos: added.map(({ meta }) => meta),
       words: { title: value.title, when: whenOf(metas(value)) },
       format: value.format,
@@ -661,7 +706,7 @@ export async function addPhotos(files: File[]): Promise<void> {
     });
     value.layers.push(...result.layers);
     value.slides = result.slides;
-    reportLeft(added.length - result.used);
+    reportLeft(value, added.length - result.used);
   } else {
     layOut(value);
   }
@@ -697,6 +742,9 @@ function putPhoto(layer: PhotoLayer, id: string | null): void {
 /** Decides on which side of a fold a layer is, also when it lies right across it. */
 const middleOf = ({ x, w }: Layer) => x + w / 2;
 
+const rowOf = (value: Doc, { y, h }: PhotoLayer) =>
+  value.rows ? Math.floor((y + h / 2) / TILE) : 0;
+
 /** The photos in the order in which people see them, then the ones that are in no frame. */
 export const photoOrder = computed(() => {
   const value = doc.value;
@@ -709,8 +757,8 @@ export const photoOrder = computed(() => {
     .flatMap((layer) =>
       layer.type === "photo" && layer.photo ? [{ ...layer, photo: layer.photo }] : [],
     )
-    // Frames above each other: the upper one first.
-    .toSorted((a, b) => middleOf(a) - middleOf(b) || a.y - b.y)
+    // A grid is read row by row. In a carousel, only frames above each other go from top to bottom.
+    .toSorted((a, b) => rowOf(value, a) - rowOf(value, b) || middleOf(a) - middleOf(b) || a.y - b.y)
     .map(({ photo }) => photo);
 
   return [...new Set([...shown, ...value.photos])];
@@ -773,6 +821,9 @@ function add(layer: Layer): void {
   commit();
 }
 
+/** A grid is seen as a whole, so new things have to be larger to look the same. */
+const enlarge = () => (doc.value!.rows ? 2 : 1);
+
 const center = (w: number, h: number) => ({
   id: newId(),
   x: Math.min(middleSlide.value, doc.value!.slides - 1) * WIDTH + (WIDTH - w) / 2,
@@ -781,11 +832,14 @@ const center = (w: number, h: number) => ({
   rot: 0,
 });
 
-export function addText(options: Partial<TextLayer> & { font: string; text: string }): void {
+export function addText({
+  size = 60,
+  ...options
+}: Partial<TextLayer> & { font: string; text: string }): void {
   add({
-    ...center(860, options.size ?? 60),
+    ...center(860 * enlarge(), size * enlarge()),
     type: "text",
-    size: 60,
+    size: size * enlarge(),
     color: "ink",
     align: "center",
     leading: 1.15,
@@ -798,7 +852,7 @@ export function addText(options: Partial<TextLayer> & { font: string; text: stri
 }
 
 export function addMark(mark: MarkKind): void {
-  const [w, h] = MARKS[mark].size;
+  const [w, h] = MARKS[mark].size.map((side) => side * enlarge()) as [number, number];
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
 }
 
@@ -811,7 +865,7 @@ export function addFrame(): void {
     ) ?? null;
   const meta = photo ? photos.get(photo)?.meta : undefined;
   const shape = meta ? Math.min(1.5, Math.max(0.66, meta.w / meta.h)) : 0.8;
-  const w = shape > 1 ? 800 : 620;
+  const w = (shape > 1 ? 800 : 620) * enlarge();
   const frame: FrameKind = designOf(value.design).frame;
   const layer: PhotoLayer = {
     ...center(w, w / shape),
@@ -866,10 +920,26 @@ export function spanSlides(layer: PhotoLayer, count: number): void {
   const slide = Math.floor((layer.x + Math.min(layer.w, WIDTH) / 2) / WIDTH);
   const start = Math.max(0, Math.min(slide, MAX_SLIDES - count));
   value.slides = Math.max(value.slides, start + count);
-  Object.assign(layer, { x: start * WIDTH, y: 0, w: count * WIDTH, h: heightOf(value), rot: 0 });
-  layer.frame = "none";
-  layer.shadow = false;
-  layer.zoom = 1;
+  fill(layer, { x: start * WIDTH, y: 0, w: count * WIDTH, h: heightOf(value) });
+}
+
+/** Lets a photo cover the tile or the row where it is, or the whole grid. */
+export function fillGrid(layer: PhotoLayer, part: "post" | "row" | "grid"): void {
+  const value = doc.value!;
+  const tile = (middle: number, size: number, count: number) =>
+    Math.min(count - 1, Math.max(0, Math.floor(middle / size)));
+  const column = part === "post" ? tile(middleOf(layer), WIDTH, COLUMNS) : 0;
+  const row = part === "grid" ? 0 : tile(layer.y + layer.h / 2, TILE, value.rows!);
+  fill(layer, {
+    x: column * WIDTH,
+    y: row * TILE,
+    w: part === "post" ? WIDTH : COLUMNS * WIDTH,
+    h: part === "grid" ? heightOf(value) : TILE,
+  });
+}
+
+function fill(layer: PhotoLayer, box: Rect): void {
+  Object.assign(layer, box, { rot: 0, frame: "none", shadow: false, zoom: 1 });
   refocus(layer);
   commit();
 }

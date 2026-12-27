@@ -136,7 +136,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div
-    class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_minmax(0,44dvh)_auto] overflow-hidden bg-white side:grid-cols-[5rem_minmax(14rem,22rem)_minmax(0,2fr)] side:grid-rows-[auto_minmax(0,1fr)]"
+    class="grid h-dvh grid-rows-[auto_minmax(0,1fr)_minmax(0,var(--sheet))_auto] overflow-hidden bg-white side:grid-cols-[5rem_minmax(14rem,22rem)_minmax(0,2fr)] side:grid-rows-[auto_minmax(0,1fr)]"
+    :style="{ '--sheet': doc!.rows ? '36dvh' : '44dvh' }"
     @dragover.prevent
     @drop.prevent="drop"
   >
@@ -145,8 +146,8 @@ onBeforeUnmount(() => {
         <button
           type="button"
           class="btn btn-bare px-2.5"
-          aria-label="Back to all carousels"
-          title="All carousels"
+          aria-label="Back to all projects"
+          title="All projects"
           @click="closeProject()"
         >
           <Icon name="left" />

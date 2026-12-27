@@ -3,18 +3,26 @@ import { spread, type Design, type Kit } from "./kit";
 
 /** Designs with prints, tape, stamps and handwriting. */
 
-const tilt = (k: Kit, most: number) => (k.next() - 0.5) * 2 * most;
+export const tilt = (k: Kit, most: number) => (k.next() - 0.5) * 2 * most;
 
 /** A print that is held by a piece of tape. */
-function taped(k: Kit, x: number, y: number, w: number, h: number, rot: number): number {
+export function taped(
+  k: Kit,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  rot: number,
+  tape = 190,
+): number {
   const slot = k.photo(x, y, w, h, { frame: "print", shadow: true, rot });
   const angle = (rot * Math.PI) / 180;
   k.mark(
     "tape",
-    x + w / 2 + Math.sin(angle) * (h / 2) - 95,
-    y + h / 2 - Math.cos(angle) * (h / 2) - 30,
-    190,
-    58,
+    x + w / 2 + Math.sin(angle) * (h / 2) - tape / 2,
+    y + h / 2 - Math.cos(angle) * (h / 2) - tape * 0.16,
+    tape,
+    tape * 0.3,
     {
       rot: rot + tilt(k, 5),
     },

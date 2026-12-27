@@ -9,7 +9,7 @@ import {
   useTemplateRef,
   watch,
 } from "vue";
-import { WIDTH, heightOf } from "../lib/formats";
+import { TILE, WIDTH, heightOf } from "../lib/formats";
 import { cssFont } from "../lib/fonts";
 import { innerRect } from "../lib/frames";
 import { boundsOf, boxOf, layerAt, type Rect } from "../lib/geometry";
@@ -46,9 +46,13 @@ const guides = shallowRef<{ x?: number; y?: number }>({});
 const height = computed(() => heightOf(doc.value!));
 /** A whole number of pixels, because parts of a pixel would show as thin lines between the slides. */
 const slideWidth = computed(() => {
-  const byHeight = ((area.value.h - 84) * WIDTH) / height.value;
+  const { rows, slides } = doc.value!;
+  const byHeight = ((area.value.h - (rows ? 64 : 84)) * WIDTH) / height.value;
 
-  return Math.max(80, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
+  // A grid is one picture, so all of it is on the screen.
+  return rows
+    ? Math.max(40, Math.floor(Math.min(byHeight, (area.value.w * 0.88) / slides)))
+    : Math.max(80, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
 });
 const scale = computed(() => slideWidth.value / WIDTH);
 
@@ -120,6 +124,10 @@ function snapLines(layer: Layer): Lines {
 
   for (let slide = 0; slide <= doc.value!.slides; slide++) {
     lines.x.push(slide * WIDTH, slide * WIDTH + WIDTH / 2, slide * WIDTH + 72, slide * WIDTH - 72);
+  }
+
+  for (let row = 1; row < (doc.value!.rows ?? 1); row++) {
+    lines.y.push(row * TILE);
   }
 
   for (const other of doc.value!.layers) {
@@ -592,7 +600,7 @@ onBeforeUnmount(() => sizes?.disconnect());
     <div class="m-auto px-[max(1.25rem,6vw)]" @pointerdown.self="selectedId = undefined">
       <div
         ref="board"
-        class="relative flex touch-pan-x shadow-[0_18px_50px_-18px_rgb(58_10_24/0.35)] select-none"
+        class="relative mx-auto flex touch-pan-x shadow-[0_18px_50px_-18px_rgb(58_10_24/0.35)] select-none"
         :style="{ width: `${slideWidth * doc!.slides}px`, height: `${height * scale}px` }"
         @pointerdown="onBoardDown"
         @click="onBoardClick"
@@ -612,6 +620,12 @@ onBeforeUnmount(() => sizes?.disconnect());
           :key="`fold-${fold}`"
           class="pointer-events-none absolute inset-y-0 w-px bg-[repeating-linear-gradient(#fff_0_5px,#0006_5px_10px)] opacity-70"
           :style="{ left: `${fold * slideWidth}px` }"
+        />
+        <div
+          v-for="cut in (doc!.rows ?? 1) - 1"
+          :key="`cut-${cut}`"
+          class="pointer-events-none absolute inset-x-0 h-px bg-[repeating-linear-gradient(90deg,#fff_0_5px,#0006_5px_10px)] opacity-70"
+          :style="{ top: `${cut * TILE * scale}px` }"
         />
         <div
           v-if="guides.x !== undefined"
@@ -684,7 +698,10 @@ onBeforeUnmount(() => sizes?.disconnect());
         </div>
       </div>
 
-      <div class="flex h-11 items-end" :style="{ width: `${slideWidth * doc!.slides}px` }">
+      <p v-if="doc!.rows" class="grid h-11 place-items-end justify-center text-sm text-plum-soft">
+        {{ doc!.slides * doc!.rows }} posts. The lines show where they are cut.
+      </p>
+      <div v-else class="flex h-11 items-end" :style="{ width: `${slideWidth * doc!.slides}px` }">
         <div
           v-for="slide in doc!.slides"
           :key="slide"

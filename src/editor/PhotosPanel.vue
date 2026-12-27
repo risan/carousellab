@@ -29,7 +29,8 @@ function drop(to: number): void {
     </AddPhotos>
 
     <p class="text-sm text-plum-soft">
-      The carousel follows this order. Drag a photo, or tap it for more.
+      {{ doc!.rows ? "The grid" : "The carousel" }} follows this order. Drag a photo, or tap it for
+      more.
     </p>
 
     <div class="grid grid-cols-3 gap-2.5">

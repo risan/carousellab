@@ -1,6 +1,6 @@
 import { drawBackdrop } from "./backdrops";
 import { sourceRect } from "./focus";
-import { WIDTH, heightOf } from "./formats";
+import { WIDTH, heightOf, postHeightOf } from "./formats";
 import { drawFrame } from "./frames";
 import { boundsOf, boxOf } from "./geometry";
 import { MARKS } from "./marks";
@@ -105,16 +105,18 @@ function drawLayer(
   context.restore();
 }
 
-interface Part {
+interface View {
   /** The first slide. */
   from: number;
   count?: number;
+  /** Only this row of a grid. */
+  row?: number;
   scale: number;
 }
 
 /** Draws a part of the carousel: one slide, or several next to each other. */
-export function drawPart(context: Context, doc: Doc, pictures: Pictures, part: Part): void {
-  const steps = drawSteps(context, doc, pictures, part);
+export function drawPart(context: Context, doc: Doc, pictures: Pictures, view: View): void {
+  const steps = drawSteps(context, doc, pictures, view);
 
   while (!steps.next().done) {
     // Everything is drawn at once.
@@ -126,18 +128,20 @@ export function* drawSteps(
   context: Context,
   doc: Doc,
   pictures: Pictures,
-  { from, count = 1, scale }: Part,
+  { from, count = 1, row, scale }: View,
 ): Generator<PhotoLayer> {
   const left = from * WIDTH;
   const right = left + count * WIDTH;
   const height = heightOf(doc);
+  const top = (row ?? 0) * postHeightOf(doc);
+  const bottom = row === undefined ? height : top + postHeightOf(doc);
   const first = doc.photos[0];
 
   context.save();
   context.scale(scale, scale);
-  context.translate(-left, 0);
+  context.translate(-left, -top);
   context.beginPath();
-  context.rect(left, 0, right - left, height);
+  context.rect(left, top, right - left, bottom - top);
   context.clip();
   drawBackdrop(context, {
     kind: doc.backdrop,
@@ -151,11 +155,11 @@ export function* drawSteps(
   });
 
   for (const layer of doc.layers) {
-    const { x, w, h } = boundsOf(layer);
+    const { x, y, w, h } = boundsOf(layer);
     // Shadows and rough lines reach a little further than the box, and one large letter can be wider than it.
     const extra = 40 + Math.min(w, h) * 0.12 + (layer.type === "text" ? layer.size : 0);
 
-    if (x + w + extra > left && x - extra < right) {
+    if (x + w + extra > left && x - extra < right && y + h + extra > top && y - extra < bottom) {
       if (layer.type === "photo") {
         yield layer;
       }
