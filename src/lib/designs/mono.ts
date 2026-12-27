@@ -15,7 +15,7 @@ export const lowercase: Design = {
   fonts: ["tight", "tight-medium"],
   frame: "none",
   titles: ["meanwhile", "anyway", "elsewhere", "so far"],
-  remarks: ["and then", "later", "around here", "same place", "an hour in"],
+  remarks: ["and then", "later", "around here", "again", "next"],
   covers: [
     spread(2, 1, (k) => {
       k.photo(0, 0, 2160, k.H * 0.7);
@@ -153,13 +153,13 @@ export const receipt: Design = {
     "Wrong turn",
     "Window seat",
     "Late lunch",
-    "Missed call",
+    "Loose change",
     "Extra hour",
     "Second round",
-    "Loose change",
+    "Fresh air",
     "Long way back",
-    "Group photo",
-    "Parking",
+    "Small talk",
+    "Daylight",
   ],
   covers: [
     spread(2, 1, (k) => {
@@ -248,7 +248,7 @@ export const booth: Design = {
   fonts: ["tight", "tight-medium"],
   frame: "none",
   titles: ["take four", "who blinked", "one more", "hold still"],
-  remarks: ["take two", "too early", "you moved", "last one"],
+  remarks: ["take two", "too early", "again", "one more"],
   covers: [
     spread(1, 3, (k) => {
       strip(k, 770, k.H * 0.5, k.H * 1.08, 3, 4);
@@ -296,7 +296,7 @@ export const midnight: Design = {
   fonts: ["instrument-italic", "tight-medium"],
   frame: "none",
   titles: ["still awake", "last train", "after hours", "don't wait up"],
-  remarks: ["not yet", "02:47", "one more hour", "last call", "almost light"],
+  remarks: ["not yet", "very late", "one more hour", "last call", "almost light"],
   covers: [
     spread(2, 1, (k) => {
       // Leaves room for accents, and for an italic J, which starts far to the left.

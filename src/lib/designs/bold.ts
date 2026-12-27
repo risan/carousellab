@@ -20,8 +20,8 @@ export const issue: Design = {
   film: "kodak_portra_400",
   fonts: ["bodoni", "hanken"],
   frame: "none",
-  titles: ["Off hours", "Out of office", "Volume one", "The long weekend"],
-  remarks: ["Field notes", "As seen here", "Elsewhere", "Exhibit A", "Off the record"],
+  titles: ["Off hours", "Elsewhere", "Volume one", "Lately"],
+  remarks: ["Field notes", "As seen here", "In passing", "Exhibit A", "Off the record"],
   covers: [
     spread(1, 1, (k) => {
       const i = k.photo(0, 0, 1080, k.H, { scrim: "top" });
@@ -125,7 +125,7 @@ export const loud: Design = {
   film: "kodak_ektar_100",
   fonts: ["anton", "space"],
   frame: "none",
-  titles: ["Go outside", "Out of office", "Back late", "Louder"],
+  titles: ["Go outside", "Louder", "Back late", "Not now"],
   remarks: ["This way", "Keep up", "Not now", "Louder"],
   covers: [
     spread(2, 1, (k) => {
@@ -136,7 +136,7 @@ export const loud: Design = {
     }),
     spread(1, 1, (k) => {
       k.photo(60, k.H * 0.4, 960, k.H * 0.6 - 60);
-      k.title(52, 36, 976, { ...loudly, size: k.H * 0.21, leading: 0.98 });
+      k.title(52, 36, 976, { ...loudly, size: k.H * 0.175, leading: 0.98 });
     }),
   ],
   spreads: [

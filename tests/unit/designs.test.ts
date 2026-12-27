@@ -215,3 +215,13 @@ test("the date of the photos is short", () => {
   expect(whenOf([{ date: "2025-12-30" }, { date: "2026-01-02" }])).toBe("2025 – 2026");
   expect(whenOf([{}])).toBe("Undated");
 });
+
+test("only Midnight and Numbers have a black and white film", () => {
+  const isGrey = ({ film }: { film: string }) =>
+    ["kodak_tri_x_400", "ilford_hp5_plus"].includes(film);
+
+  expect([...DESIGNS, ...GRIDS].filter(isGrey).map(({ id }) => id)).toEqual([
+    "midnight",
+    "numbers",
+  ]);
+});

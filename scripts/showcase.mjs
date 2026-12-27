@@ -17,7 +17,7 @@ const SCENES = {
   instants: "seed=1&photos=9&title=fridge+door&when=May+2026",
   loud: "seed=1&photos=8&title=Go+outside&when=May+2026",
   contact: "seed=1&photos=14&when=May+2026",
-  postcards: "seed=1&photos=8&title=Wish+you+were+here&when=May+2026",
+  postcards: "seed=1&photos=8&title=Par+avion&when=May+2026",
   index: "seed=1&photos=10&when=May+2026",
   stills: "seed=1&photos=7&when=May+2026",
   "grid-photo": "photos=1",

@@ -42,7 +42,7 @@ export const scrapbook: Design = {
   film: "kodak_gold_200",
   fonts: ["reenie", "reenie"],
   frame: "print",
-  titles: ["camera roll", "us, lately", "remember this?", "don't lose these"],
+  titles: ["lately", "leftovers", "unsorted", "camera roll"],
   remarks: ["this one", "again", "ok wow", "who took this", "look closely"],
   covers: [
     spread(2, 3, (k) => {
@@ -122,8 +122,8 @@ export const instants: Design = {
   film: "fujifilm_instax_mini",
   fonts: ["homemade", "homemade"],
   frame: "instant",
-  titles: ["fridge door", "us, lately", "hello again", "the spares"],
-  remarks: ["keep this one", "who took this", "for the fridge", "yours", "last one"],
+  titles: ["fridge door", "lately", "hello again", "the spares"],
+  remarks: ["keep this one", "who took this", "for the fridge", "this too", "again"],
   covers: [
     spread(1, 1, (k) => {
       line(k, 1);
@@ -187,19 +187,19 @@ export const postcards: Design = {
   film: "kodak_kodachrome_64",
   fonts: ["pinyon", "newsreader-italic"],
   frame: "stamp",
-  titles: ["Wish you were here", "Arrived safely", "Weather is fine", "Back on Monday"],
-  remarks: ["See you soon", "Send money", "Weather holding", "More next week"],
+  titles: ["Air mail", "Par avion", "Postage paid", "Greetings"],
+  remarks: ["Do not bend", "This way up", "Par avion", "Return to sender"],
   covers: [
     spread(1, 1, (k) => {
       k.photo(180, k.H * 0.1, 720, k.H * 0.6, { frame: "stamp", shadow: true });
       k.title(60, k.H * 0.745, 960, {
         ...script,
-        size: 176,
+        size: Math.min(176, k.H * 0.12),
         align: "center",
         color: "accent",
         lines: 1,
       });
-      k.text(k.words.when, 90, k.H * 0.895, 900, { ...small, align: "center" });
+      k.text(k.words.when, 90, k.H * 0.963, 900, { ...small, align: "center", anchor: "bottom" });
     }),
     spread(2, 3, (k) => {
       k.title(70, k.H * 0.07, 980, { ...script, size: 196, color: "accent", leading: 0.95 });

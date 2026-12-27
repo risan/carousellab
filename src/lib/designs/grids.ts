@@ -98,8 +98,8 @@ export const checkers: GridDesign = {
   film: "kodak_portra_400",
   fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["meanwhile", "same place, again", "so far"],
-  remarks: ["later", "and then", "around here", "not pictured", "again", "etc."],
+  titles: ["meanwhile", "elsewhere", "so far"],
+  remarks: ["later", "and then", "around here", "again", "next", "etc."],
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const photos = photoTiles(rows, shapes.length);
@@ -149,7 +149,7 @@ export const pinned: GridDesign = {
   film: "kodak_gold_200",
   fonts: ["reenie", "reenie"],
   frame: "print",
-  titles: ["camera roll", "us, lately", "don't lose these"],
+  titles: ["camera roll", "lately", "leftovers"],
   remarks: ["this one"],
   draw: (k, shapes) => {
     const foot = footOf(k);
@@ -189,8 +189,8 @@ export const poster: GridDesign = {
   film: "kodak_ektar_100",
   fonts: ["anton", "hanken"],
   frame: "none",
-  titles: ["Elsewhere", "Out of office", "Go outside"],
-  remarks: ["This way", "Rain or shine", "Same time next year"],
+  titles: ["Elsewhere", "Go outside", "Back late"],
+  remarks: ["This way", "Rain or shine", "As seen here"],
   draw: (k, shapes) => {
     const loud = { font: "anton", caps: true, leading: 1.02 } as const;
     const small = { font: "hanken", size: 84, lines: 1 } as const;
