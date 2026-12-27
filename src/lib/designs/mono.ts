@@ -1,6 +1,6 @@
 import { spread, type Design, type Kit } from "./kit";
 
-/** Black and white. The words are the design, and the photos stay plain. */
+/** The words are the design, and the photos stay plain. Numbers and Midnight are black and white. */
 
 const tight = { font: "tight", tracking: -0.055, leading: 1 } as const;
 const note = { font: "tight-medium", size: 36, leading: 1.2 } as const;
@@ -9,13 +9,13 @@ export const lowercase: Design = {
   id: "lowercase",
   name: "Lowercase",
   mood: "One big line, one big photo",
-  palette: "mono",
+  palette: "newsstand",
   backdrop: "plain",
-  film: "kodak_tri_x_400",
+  film: "kodak_portra_400",
   fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["nothing planned", "good days only", "slow sunday", "we went outside"],
-  remarks: ["same time tomorrow", "no notes", "all of this", "stay a bit", "as it was"],
+  titles: ["meanwhile", "anyway", "elsewhere", "so far"],
+  remarks: ["and then", "later", "around here", "same place", "an hour in"],
   covers: [
     spread(2, 1, (k) => {
       k.photo(0, 0, 2160, k.H * 0.7);
@@ -74,8 +74,8 @@ export const numbers: Design = {
   film: "ilford_hp5_plus",
   fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["ten out of ten", "in no order", "the short list", "keep count"],
-  remarks: ["again", "still this one", "easily", "no question", "worth it"],
+  titles: ["in no order", "unranked", "the shortlist", "and counting"],
+  remarks: ["also this", "and this", "again", "one more", "next"],
   covers: [
     spread(1, 1, (k) => {
       const color = flip(k);
@@ -140,26 +140,26 @@ const rule = (k: Kit, x: number, y: number) =>
 export const receipt: Design = {
   id: "receipt",
   name: "Receipt",
-  mood: "What the day cost you",
-  palette: "mono",
+  mood: "Your photos, itemised",
+  palette: "newsstand",
   backdrop: "plain",
-  film: "kodak_tri_x_400",
+  film: "kodak_gold_200",
   fonts: ["mono", "mono"],
   frame: "none",
-  titles: ["One good day", "Weekend, itemised", "Proof of fun", "Thank you, come again"],
+  titles: ["No refunds", "Paid in full", "Itemised", "Keep for records"],
   remarks: [
-    "Fresh air",
-    "Zero emails",
-    "Long walk",
-    "Bad jokes",
-    "Second coffee",
-    "No plans",
+    "Detour",
+    "Iced coffee",
     "Wrong turn",
-    "Good song",
-    "Late lunch",
     "Window seat",
-    "Big laugh",
-    "Quiet hour",
+    "Late lunch",
+    "Missed call",
+    "Extra hour",
+    "Second round",
+    "Loose change",
+    "Long way back",
+    "Group photo",
+    "Parking",
   ],
   covers: [
     spread(2, 1, (k) => {
@@ -241,14 +241,14 @@ function strip(k: Kit, x: number, y: number, h: number, count: number, rot: numb
 export const booth: Design = {
   id: "booth",
   name: "Photo booth",
-  mood: "Strips of four, still warm",
-  palette: "fog",
+  mood: "Strips from a photo booth",
+  palette: "clay",
   backdrop: "plain",
-  film: "ilford_hp5_plus",
+  film: "kodak_gold_200",
   fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["us again", "one more try", "nobody blinked", "do a serious one"],
-  remarks: ["take two", "ok, last one", "you moved", "keep this one"],
+  titles: ["take four", "who blinked", "one more", "hold still"],
+  remarks: ["take two", "too early", "you moved", "last one"],
   covers: [
     spread(1, 3, (k) => {
       strip(k, 770, k.H * 0.5, k.H * 1.08, 3, 4);
@@ -295,8 +295,8 @@ export const midnight: Design = {
   film: "kodak_tri_x_400",
   fonts: ["instrument-italic", "tight-medium"],
   frame: "none",
-  titles: ["still awake", "home by six", "the long way home", "don't wait up"],
-  remarks: ["not yet", "one more hour", "almost light", "say it again", "somewhere loud"],
+  titles: ["still awake", "last train", "after hours", "don't wait up"],
+  remarks: ["not yet", "02:47", "one more hour", "last call", "almost light"],
   covers: [
     spread(2, 1, (k) => {
       // Leaves room for accents, and for an italic J, which starts far to the left.

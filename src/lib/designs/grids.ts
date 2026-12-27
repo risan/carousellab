@@ -24,7 +24,7 @@ export const whole: GridDesign = {
   film: "kodak_portra_400",
   fonts: ["instrument", "newsreader-italic"],
   frame: "none",
-  titles: ["The long way round", "Slow days", "Soft light"],
+  titles: ["Full frame", "Wide shot", "One take"],
   remarks: ["Untitled"],
   draw: (k, shapes) => {
     if (shapes.length > 0) {
@@ -42,8 +42,8 @@ export const collage: GridDesign = {
   film: "kodak_gold_200",
   fonts: ["bodoni", "hanken"],
   frame: "none",
-  titles: ["All of it", "The whole trip", "Good company"],
-  remarks: ["Worth keeping"],
+  titles: ["Camera roll", "Unsorted", "Everything"],
+  remarks: ["Untitled"],
   draw: (k, shapes) => {
     const box = { x: 0, y: 0, w: W, h: k.H };
 
@@ -93,13 +93,13 @@ export const checkers: GridDesign = {
   id: "grid-checkers",
   name: "Checkerboard",
   mood: "Photos and words take turns",
-  palette: "mono",
+  palette: "cobalt",
   backdrop: "plain",
-  film: "kodak_tri_x_400",
+  film: "kodak_portra_400",
   fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["nothing planned", "good days only", "same place, again"],
-  remarks: ["no notes", "all of this", "stay a bit", "as it was", "one more", "say when"],
+  titles: ["meanwhile", "same place, again", "so far"],
+  remarks: ["later", "and then", "around here", "not pictured", "again", "etc."],
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const photos = photoTiles(rows, shapes.length);
@@ -149,8 +149,8 @@ export const pinned: GridDesign = {
   film: "kodak_gold_200",
   fonts: ["reenie", "reenie"],
   frame: "print",
-  titles: ["the best bits", "remember this?", "us, lately"],
-  remarks: ["this one!"],
+  titles: ["camera roll", "us, lately", "don't lose these"],
+  remarks: ["this one"],
   draw: (k, shapes) => {
     const foot = footOf(k);
     const box = { x: 170, y: 190, w: W - 340, h: k.H - 360 - foot };
@@ -189,8 +189,8 @@ export const poster: GridDesign = {
   film: "kodak_ektar_100",
   fonts: ["anton", "hanken"],
   frame: "none",
-  titles: ["Golden hour", "Stay a while", "Go outside"],
-  remarks: ["In good light", "Nothing planned", "Worth the walk"],
+  titles: ["Elsewhere", "Out of office", "Go outside"],
+  remarks: ["This way", "Rain or shine", "Same time next year"],
   draw: (k, shapes) => {
     const loud = { font: "anton", caps: true, leading: 1.02 } as const;
     const small = { font: "hanken", size: 84, lines: 1 } as const;
@@ -226,8 +226,8 @@ export const wall: GridDesign = {
   film: "kodak_portra_400",
   fonts: ["instrument", "newsreader-italic"],
   frame: "mat",
-  titles: ["Things we kept", "Quiet hour", "Soft light"],
-  remarks: ["Study in light"],
+  titles: ["On loan", "Room 4", "Selected works"],
+  remarks: ["Untitled"],
   draw: (k, shapes) => {
     const foot = footOf(k) * 0.6;
     const box = { x: 230, y: 230, w: W - 460, h: k.H - 460 - foot };

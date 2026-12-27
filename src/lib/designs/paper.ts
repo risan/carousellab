@@ -42,8 +42,8 @@ export const scrapbook: Design = {
   film: "kodak_gold_200",
   fonts: ["reenie", "reenie"],
   frame: "print",
-  titles: ["the best bits", "remember this?", "what a week", "us, lately"],
-  remarks: ["this one!", "again please", "ok wow", "<3", "still smiling", "don't forget this"],
+  titles: ["camera roll", "us, lately", "remember this?", "don't lose these"],
+  remarks: ["this one", "again", "ok wow", "who took this", "look closely"],
   covers: [
     spread(2, 3, (k) => {
       taped(k, 120, k.H * 0.1, 780, k.H * 0.5, -3);
@@ -122,8 +122,8 @@ export const instants: Design = {
   film: "fujifilm_instax_mini",
   fonts: ["homemade", "homemade"],
   frame: "instant",
-  titles: ["sunday people", "all of it", "summer, mostly", "hello again"],
-  remarks: ["keep this one", "so good", "again soon", "just because", "you had to be there"],
+  titles: ["fridge door", "us, lately", "hello again", "the spares"],
+  remarks: ["keep this one", "who took this", "for the fridge", "yours", "last one"],
   covers: [
     spread(1, 1, (k) => {
       line(k, 1);
@@ -181,14 +181,14 @@ const script = { font: "pinyon", leading: 1.05 } as const;
 export const postcards: Design = {
   id: "postcards",
   name: "Postcards",
-  mood: "Stamps from far away",
+  mood: "Photos as postage stamps",
   palette: "forest",
   backdrop: "paper",
   film: "kodak_kodachrome_64",
   fonts: ["pinyon", "newsreader-italic"],
   frame: "stamp",
-  titles: ["With love", "Wish you were here", "From far away", "Dear you"],
-  remarks: ["Thinking of you", "See you soon", "All my love", "More next week"],
+  titles: ["Wish you were here", "Arrived safely", "Weather is fine", "Back on Monday"],
+  remarks: ["See you soon", "Send money", "Weather holding", "More next week"],
   covers: [
     spread(1, 1, (k) => {
       k.photo(180, k.H * 0.1, 720, k.H * 0.6, { frame: "stamp", shadow: true });

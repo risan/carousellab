@@ -97,7 +97,7 @@ export function whenOf(photos: Pick<PhotoMeta, "date">[]): string {
   const dates = photos.flatMap(({ date }) => date ?? []).toSorted();
 
   if (dates.length === 0) {
-    return "a few good days";
+    return "Undated";
   }
 
   const [first, last] = [new Date(dates[0]!), new Date(dates.at(-1)!)];

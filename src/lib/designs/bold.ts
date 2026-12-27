@@ -14,14 +14,14 @@ function foot(k: Kit, x = 72): void {
 export const issue: Design = {
   id: "issue",
   name: "Issue one",
-  mood: "Your life as a magazine",
+  mood: "Pages from a magazine",
   palette: "newsstand",
   backdrop: "plain",
   film: "kodak_portra_400",
   fonts: ["bodoni", "hanken"],
   frame: "none",
-  titles: ["Soft season", "Good company", "Off hours", "The good issue"],
-  remarks: ["Nothing planned", "In good light", "All day long", "Worth keeping", "No hurry"],
+  titles: ["Off hours", "Out of office", "Volume one", "The long weekend"],
+  remarks: ["Field notes", "As seen here", "Elsewhere", "Exhibit A", "Off the record"],
   covers: [
     spread(1, 1, (k) => {
       const i = k.photo(0, 0, 1080, k.H, { scrim: "top" });
@@ -125,8 +125,8 @@ export const loud: Design = {
   film: "kodak_ektar_100",
   fonts: ["anton", "space"],
   frame: "none",
-  titles: ["Big summer", "Go outside", "No plans", "Stay out late"],
-  remarks: ["More of this", "Yes please", "Again", "All of it"],
+  titles: ["Go outside", "Out of office", "Back late", "Louder"],
+  remarks: ["This way", "Keep up", "Not now", "Louder"],
   covers: [
     spread(2, 1, (k) => {
       k.photo(600, k.H * 0.29, 1000, k.H * 0.5);
