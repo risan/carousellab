@@ -85,6 +85,27 @@ function drawLayer(
   pictures: Pictures,
   scale: number,
 ): void {
+  const { opacity = 1 } = layer;
+
+  if (opacity < 1) {
+    // Drawn as a whole first. Otherwise the paper of a frame would show through its photo.
+    const sheet = document.createElement("canvas");
+    sheet.width = context.canvas.width;
+    sheet.height = context.canvas.height;
+    const whole = sheet.getContext("2d")!;
+    whole.setTransform(context.getTransform());
+    drawLayer(whole, { ...layer, opacity: 1 }, doc, pictures, scale);
+    context.save();
+    context.resetTransform();
+    context.globalAlpha = opacity;
+    context.drawImage(sheet, 0, 0);
+    context.restore();
+    // Safari keeps the memory of a canvas for a long time.
+    sheet.width = 0;
+
+    return;
+  }
+
   const { x, y, w, h } = boxOf(layer);
   context.save();
   context.translate(x + w / 2, y + h / 2);

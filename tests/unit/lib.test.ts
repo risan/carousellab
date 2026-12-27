@@ -4,6 +4,8 @@ import { nameFiles } from "../../src/lib/export";
 import { focusOf, sourceRect } from "../../src/lib/focus";
 import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
+import { LAYOUTS, placesOf } from "../../src/lib/layouts";
+import { DRAWINGS } from "../../src/lib/marks";
 import { PALETTES } from "../../src/lib/palettes";
 import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
 import { photo } from "./photo";
@@ -75,6 +77,36 @@ describe("focus", () => {
       }
     }
   });
+});
+
+test("ready places for photos stay on the slide and never lie on each other", () => {
+  const area = { x: 1080, y: 0, w: 1080, h: 1350 };
+
+  for (const layout of LAYOUTS) {
+    const places = placesOf(layout, area);
+
+    for (const [i, { x, y, w, h }] of places.entries()) {
+      expect(x, layout.name).toBeGreaterThanOrEqual(area.x + layout.margin - 0.01);
+      expect(y, layout.name).toBeGreaterThanOrEqual(layout.margin - 0.01);
+      expect(x + w, layout.name).toBeLessThanOrEqual(area.x + area.w - layout.margin + 0.01);
+      expect(y + h, layout.name).toBeLessThanOrEqual(area.h - layout.margin + 0.01);
+
+      for (const other of places.slice(i + 1)) {
+        const isApart =
+          x + w <= other.x + 0.01 ||
+          other.x + other.w <= x + 0.01 ||
+          y + h <= other.y + 0.01 ||
+          other.y + other.h <= y + 0.01;
+        expect(isApart, layout.name).toBe(true);
+      }
+    }
+  }
+});
+
+test("each drawing is offered once", () => {
+  const all = DRAWINGS.flatMap(({ marks }) => marks);
+
+  expect(all).toHaveLength(new Set(all).size);
 });
 
 test("a turned layer is found where it is seen", () => {

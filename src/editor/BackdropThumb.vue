@@ -5,6 +5,17 @@ import type { BackdropKind } from "../lib/types";
 import { doc, pictures, version } from "./state";
 
 const props = defineProps<{ kind: BackdropKind }>();
+const LARGE: BackdropKind[] = [
+  "torn",
+  "crumple",
+  "contours",
+  "halftone",
+  "terrazzo",
+  "blocks",
+  "circles",
+  "split",
+  "blur",
+];
 const canvas = useTemplateRef("canvas");
 
 function draw(): void {
@@ -15,7 +26,9 @@ function draw(): void {
   }
 
   const context = canvas.value.getContext("2d")!;
-  const [width, height, scale] = [1620, 1080, 0.14];
+  // Fine lines and dots would not be seen in a picture of the whole slide.
+  const zoom = LARGE.includes(props.kind) ? 1 : 2.4;
+  const [width, height, scale] = [1620 / zoom, 1080 / zoom, 0.14 * zoom];
   context.setTransform(scale, 0, 0, scale, 0, 0);
   const first = value.photos[0];
   drawBackdrop(context, {

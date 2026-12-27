@@ -14,8 +14,8 @@ function draw(): void {
 
 // The full list has more than 70 films, and few people scroll through all of them.
 onMounted(() => {
-  observer = new IntersectionObserver(([entry]) => {
-    if (entry!.isIntersecting) {
+  observer = new IntersectionObserver((entries) => {
+    if (entries.some(({ isIntersecting }) => isIntersecting)) {
       observer!.disconnect();
       draw();
     }

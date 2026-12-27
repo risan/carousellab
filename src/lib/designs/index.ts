@@ -1,3 +1,4 @@
+import { blank } from "./blank";
 import { issue, loud } from "./bold";
 import { contact, stills } from "./film";
 import { checkers, collage, pinned, poster, wall, whole } from "./grids";
@@ -40,7 +41,8 @@ export const firstDesign = (isGrid: boolean, photos: number, asked?: string): st
 };
 
 export const designOf = (id: string): Look =>
-  [...DESIGNS, ...GRIDS].find((design) => design.id === id) ?? DESIGNS[0]!;
+  [...DESIGNS, ...GRIDS, blank].find((design) => design.id === id) ?? DESIGNS[0]!;
 
+export { BLANK_SLIDES, blank } from "./blank";
 export { plan, planGrid } from "./plan";
 export { followPhoto, whenOf } from "./kit";

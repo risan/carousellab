@@ -4,7 +4,15 @@ import { loadSamples } from "../lib/samples";
 import AddPhotos from "./AddPhotos.vue";
 import Icon from "./Icon.vue";
 import KindPicker from "./KindPicker.vue";
-import { importing, openProject, projects, removeProject, say, startProject } from "./state";
+import {
+  importing,
+  openProject,
+  projects,
+  removeProject,
+  say,
+  startBlank,
+  startProject,
+} from "./state";
 import Wordmark from "./Wordmark.vue";
 
 const props = defineProps<{ design?: string; isGrid: boolean }>();
@@ -111,6 +119,14 @@ onBeforeUnmount(forget);
             @click="trySamples"
           >
             {{ isLoading ? "Loading the sample photos…" : "or try it with sample photos" }}
+          </button>
+          <button
+            type="button"
+            class="btn -mt-3 font-medium underline underline-offset-4"
+            :disabled="isLoading"
+            @click="startBlank(isGrid)"
+          >
+            or build your own from scratch
           </button>
           <p class="text-sm text-plum/75">Your photos stay on this device. There is no account.</p>
         </template>

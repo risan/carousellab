@@ -51,6 +51,36 @@
     outline-offset: 2px;
   }
 
+  /* Thin round bars without a track. The clear border makes them easier to catch than they look. */
+  ::-webkit-scrollbar {
+    width: 0.625rem;
+    height: 0.625rem;
+  }
+
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border: 3px solid transparent;
+    border-radius: 1rem;
+    background: rgb(58 10 24 / 0.22) content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    border-width: 2px;
+    background-color: rgb(58 10 24 / 0.5);
+  }
+
+  /* Firefox. Chrome would ignore the rules above if it saw these. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: rgb(58 10 24 / 0.3) transparent;
+    }
+  }
+
   input[type="range"] {
     accent-color: var(--color-plum);
   }

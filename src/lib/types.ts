@@ -20,37 +20,82 @@ export type FrameKind =
   | "film";
 
 export type MarkKind =
-  | "tape"
   | "circle"
   | "underline"
+  | "squiggle"
+  | "scribble"
   | "arrow"
-  | "star"
-  | "sparkle"
+  | "loop"
+  | "rays"
   | "heart"
+  | "star"
+  | "asterisk"
   | "flower"
   | "sun"
   | "smile"
+  | "spiral"
+  | "bow"
   | "cross"
-  | "clip"
+  | "check"
+  | "brush"
+  | "highlighter"
+  | "sparkle"
+  | "twinkle"
+  | "burst"
+  | "badge"
+  | "petals"
+  | "clover"
   | "disc"
+  | "ring"
+  | "target"
+  | "half"
+  | "arch"
+  | "pill"
   | "block"
   | "line"
+  | "checker"
+  | "globe"
+  | "tape"
+  | "scrap"
+  | "note"
+  | "tag"
+  | "ticket"
+  | "paperclip"
+  | "postmark"
   | "barcode"
-  | "string"
-  | "filmstrip";
+  | "filmstrip"
+  | "clip"
+  | "string";
 
 export type BackdropKind =
   | "plain"
   | "paper"
+  | "flecks"
+  | "fibres"
+  | "linen"
+  | "crumple"
+  | "torn"
   | "grid"
+  | "graph"
   | "ruled"
+  | "notebook"
+  | "crosses"
+  | "pinstripe"
   | "dots"
+  | "halftone"
+  | "checks"
+  | "gingham"
+  | "stripes"
+  | "diagonal"
+  | "terrazzo"
+  | "blocks"
+  | "circles"
+  | "split"
+  | "contours"
   | "ribbon"
   | "waves"
   | "hills"
   | "glow"
-  | "checks"
-  | "stripes"
   | "blur";
 
 /** Places are in pixels of a slide that is 1080 wide. The x axis runs on over all slides. */
@@ -61,6 +106,10 @@ interface Box {
   w: number;
   /** Turned around the middle, in degrees. */
   rot: number;
+  /** From 0 to 1. Without it, nothing shines through. */
+  opacity?: number;
+  /** Cannot be chosen or moved on the slide, only in the list of layers. */
+  locked?: boolean;
 }
 
 export interface PhotoLayer extends Box {

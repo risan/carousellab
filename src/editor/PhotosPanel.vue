@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import { blank } from "../lib/designs";
 import AddPhotos from "./AddPhotos.vue";
 import Icon from "./Icon.vue";
-import { addPhotos, doc, movePhoto, photoOrder, photos, removePhoto } from "./state";
+import { addFrame, addPhotos, doc, movePhoto, photoOrder, photos, removePhoto } from "./state";
 import Thumb from "./Thumb.vue";
 
 const chosen = ref<string>();
@@ -28,7 +29,7 @@ function drop(to: number): void {
       Add photos
     </AddPhotos>
 
-    <p class="text-sm text-plum-soft">
+    <p v-if="photoOrder.length" class="text-sm text-plum-soft">
       {{ doc!.rows ? "The grid" : "The carousel" }} follows this order. Drag a photo, or tap it for
       more.
     </p>
@@ -59,6 +60,10 @@ function drop(to: number): void {
     </div>
 
     <div v-if="place >= 0" class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-soft" @click="addFrame(chosen)">
+        <Icon name="add" />
+        {{ doc!.rows ? "Put on the grid" : "Put on this slide" }}
+      </button>
       <button
         type="button"
         class="btn btn-soft"
@@ -80,7 +85,7 @@ function drop(to: number): void {
       <button
         type="button"
         class="btn btn-soft"
-        :disabled="photoOrder.length === 1"
+        :disabled="photoOrder.length === 1 && doc!.design !== blank.id"
         @click="removePhoto(chosen!)"
       >
         <Icon name="trash" />

@@ -9,6 +9,7 @@ slide to the next one.
 - 6 designs for the profile grid: one picture that is cut into 3, 6 or 9 posts, numbered in the order of posting.
 - Film looks from [Film Lab](https://github.com/risan/filmlab), 21 palettes and palettes made from the photos.
 - A free editor: move, resize and turn photos, words, tape and drawings.
+- From scratch: empty slides, ready places for photos, layers, exact places and opacity.
 - Saves up to 20 slides as JPEG or PNG, in 4:5, 3:4, 1:1 and 9:16.
 - No server: photos are read, drawn and kept on the device. `public/_headers` forbids requests to other sites.
 
