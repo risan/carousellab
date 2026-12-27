@@ -10,12 +10,12 @@ import { addFrame, addMark, addText, doc, photos } from "./state";
 const fonts = computed(() => designOf(doc.value!.design).fonts);
 const when = computed(() => whenOf(doc.value!.photos.flatMap((id) => photos.get(id)?.meta ?? [])));
 const texts = computed(() => [
-  { name: "A big line", text: "Say something", font: fonts.value[0], size: 130, leading: 1 },
-  { name: "A caption", text: "A small story about this", font: fonts.value[1], size: 44 },
+  { name: "A big line", text: "Your words", font: fonts.value[0], size: 130, leading: 1 },
+  { name: "A caption", text: "Your caption", font: fonts.value[1], size: 44 },
   { name: "The date", text: when.value, font: fonts.value[1], size: 44 },
-  { name: "Handwriting", text: "with love", font: "caveat", size: 96, rot: -4 },
-  { name: "Elegant", text: "La vie", font: "bodoni-italic", size: 150, leading: 1 },
-  { name: "Loud", text: "OH WOW", font: "anton", size: 190, leading: 1 },
+  { name: "Handwriting", text: "note to self", font: "caveat", size: 96, rot: -4 },
+  { name: "Elegant", text: "et cetera", font: "bodoni-italic", size: 150, leading: 1 },
+  { name: "Loud", text: "LOUD", font: "anton", size: 190, leading: 1 },
 ]);
 </script>
 

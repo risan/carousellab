@@ -14,14 +14,14 @@ function foot(k: Kit, x = 72): void {
 export const issue: Design = {
   id: "issue",
   name: "Issue one",
-  mood: "Your life as a magazine",
+  mood: "Pages from a magazine",
   palette: "newsstand",
   backdrop: "plain",
   film: "kodak_portra_400",
   fonts: ["bodoni", "hanken"],
   frame: "none",
-  titles: ["Soft season", "Good company", "Off hours", "The good issue"],
-  remarks: ["Nothing planned", "In good light", "All day long", "Worth keeping", "No hurry"],
+  titles: ["Off hours", "Elsewhere", "Volume one", "Lately"],
+  remarks: ["Field notes", "As seen here", "In passing", "Exhibit A", "Off the record"],
   covers: [
     spread(1, 1, (k) => {
       const i = k.photo(0, 0, 1080, k.H, { scrim: "top" });
@@ -125,8 +125,8 @@ export const loud: Design = {
   film: "kodak_ektar_100",
   fonts: ["anton", "space"],
   frame: "none",
-  titles: ["Big summer", "Go outside", "No plans", "Stay out late"],
-  remarks: ["More of this", "Yes please", "Again", "All of it"],
+  titles: ["Go outside", "Louder", "Back late", "Not now"],
+  remarks: ["This way", "Keep up", "Not now", "Louder"],
   covers: [
     spread(2, 1, (k) => {
       k.photo(600, k.H * 0.29, 1000, k.H * 0.5);
@@ -136,7 +136,7 @@ export const loud: Design = {
     }),
     spread(1, 1, (k) => {
       k.photo(60, k.H * 0.4, 960, k.H * 0.6 - 60);
-      k.title(52, 36, 976, { ...loudly, size: k.H * 0.21, leading: 0.98 });
+      k.title(52, 36, 976, { ...loudly, size: k.H * 0.175, leading: 0.98 });
     }),
   ],
   spreads: [

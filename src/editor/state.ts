@@ -1,5 +1,6 @@
 import { computed, reactive, ref, shallowReactive, shallowRef, watch } from "vue";
 import { toBlob } from "../lib/canvas";
+import { contrast } from "../lib/color";
 import { Darkroom } from "../lib/darkroom";
 import {
   DESIGNS,
@@ -609,7 +610,6 @@ export function shuffle(): void {
   const fitting = MONO.includes(design.palette)
     ? MONO.map((id) => PALETTES[id])
     : Object.values(PALETTES);
-  const others = fitting.filter(({ colors }) => colors.paper !== value.palette.paper);
   value.seed++;
 
   if (!value.ownTitle) {
@@ -617,6 +617,14 @@ export function shuffle(): void {
   }
 
   const left = layOut(value);
+  const hasColoredWords = value.layers.some(
+    (layer) => layer.type === "text" && layer.color === "accent",
+  );
+  const others = fitting.filter(
+    ({ colors }) =>
+      colors.paper !== value.palette.paper &&
+      (!hasColoredWords || contrast(colors.paper, colors.accent) >= 3),
+  );
   // Every third time it goes back to the colours that the design was made for.
   value.palette = {
     ...(value.seed % 3 === 1

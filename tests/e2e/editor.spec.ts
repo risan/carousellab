@@ -446,7 +446,7 @@ test.describe("files from a phone", () => {
 });
 
 test("a black and white design stays black and white after a shuffle", async ({ page }) => {
-  await start(page, PHOTOS.slice(0, 2), "lowercase");
+  await start(page, PHOTOS.slice(0, 2), "numbers");
   await openTool(page, "Colour");
 
   for (let i = 0; i < 4; i++) {
@@ -478,7 +478,10 @@ test("a project with a removed design opens as it was, and a shuffle gives it a 
   await page.getByRole("button", { name: "Shuffle" }).click();
   await expect(plain).toHaveAttribute("aria-pressed", "true");
   await openTool(page, "Film");
-  await expect(page.getByRole("button", { name: /Tri-X/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /Portra 400/ })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await openTool(page, "Design");
   await expect(page.locator("[data-design=lowercase]")).toHaveAttribute("aria-pressed", "true");
 });

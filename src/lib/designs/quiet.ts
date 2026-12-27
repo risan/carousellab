@@ -13,8 +13,8 @@ export const gallery: Design = {
   film: "kodak_portra_400",
   fonts: ["instrument", "newsreader-italic"],
   frame: "none",
-  titles: ["Slow days", "The long way round", "Things we kept", "Soft light"],
-  remarks: ["Untitled", "Study in light", "Seen on a walk", "Quiet hour", "Detail"],
+  titles: ["On loan", "Room 4", "Selected works", "Works on paper"],
+  remarks: ["Untitled", "Detail", "Private collection", "Study", "Untitled (2)"],
   covers: [
     spread(2, 1, (k) => {
       const i = k.photo(470, k.H * 0.17, 1180, k.H * 0.56);
@@ -77,7 +77,7 @@ export const index: Design = {
   film: "fujifilm_pro_400h",
   fonts: ["hanken", "mono"],
   frame: "none",
-  titles: ["Notes from outside", "Selected days", "Index of small things", "Left to right"],
+  titles: ["Selected days", "Field notes", "Left to right", "Index"],
   remarks: ["Untitled"],
   covers: [
     spread(1, 1, (k) => {
@@ -149,7 +149,7 @@ export const longview: Design = {
   film: "kodak_ektar_100",
   fonts: ["syne", "hanken"],
   frame: "none",
-  titles: ["Keep going", "Wide open", "Out there", "One more bend"],
+  titles: ["Wide open", "Next exit", "Keep left", "Out there"],
   remarks: ["Untitled"],
   covers: [
     spread(2, 1, (k) => {
