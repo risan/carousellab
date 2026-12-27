@@ -19,10 +19,10 @@ export const lowercase: Design = {
   covers: [
     spread(2, 1, (k) => {
       k.photo(0, 0, 2160, k.H * 0.7);
-      k.title(40, k.H - 52, 2080, { ...tight, size: k.H * 0.3, lines: 1, anchor: "bottom" });
+      k.title(40, k.H - 52, 2080, { ...tight, size: k.H * 0.27, lines: 1, anchor: "bottom" });
     }),
     spread(1, 1, (k) => {
-      k.title(44, 40, 992, { ...tight, size: k.H * 0.19, lines: 2 });
+      k.title(44, 40, 992, { ...tight, size: k.H * 0.175, lines: 2 });
       k.photo(0, k.H * 0.42, 1080, k.H * 0.58);
     }),
   ],
