@@ -4,6 +4,8 @@ import { PHOTOS, expect, openTool, start, test } from "./helpers";
 test("the home page leads to every design", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // Browsers keep the pictures, so each address has to say which version it is.
+  await expect(page.locator("img[src^='/designs/']:not([src*='.webp?v='])")).toHaveCount(0);
   const missing = await page.evaluate(async () => {
     const urls = [...document.querySelectorAll("img")].map(({ src }) => src);
     const links = [...document.querySelectorAll<HTMLAnchorElement>("footer a[href^='/']")];
