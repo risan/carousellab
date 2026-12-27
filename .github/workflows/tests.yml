@@ -6,6 +6,9 @@ on:
 permissions:
   contents: read
 
+env:
+  ASTRO_TELEMETRY_DISABLED: 1
+
 # A new push makes the run of the one before useless.
 concurrency:
   group: tests-${{ github.ref }}
