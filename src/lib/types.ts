@@ -35,6 +35,7 @@ export type MarkKind =
   | "disc"
   | "block"
   | "line"
+  | "barcode"
   | "string"
   | "filmstrip";
 

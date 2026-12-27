@@ -16,16 +16,13 @@ interface BackdropJob {
   photo?: CanvasImageSource & { width: number; height: number };
 }
 
-export const BACKDROPS: Record<BackdropKind, string> = {
+/** The ones to choose from. Projects of the first version can still have one of the others. */
+export const BACKDROPS: Partial<Record<BackdropKind, string>> = {
   plain: "Plain",
   paper: "Paper",
   grid: "Grid",
   ruled: "Ruled",
   dots: "Dots",
-  ribbon: "Ribbon",
-  waves: "Waves",
-  hills: "Hills",
-  glow: "Glow",
   checks: "Checks",
   stripes: "Stripes",
   blur: "Your photo",

@@ -140,63 +140,6 @@ function numbered(k: Kit, slot: number, x: number, y: number): void {
   k.text(k.number(slot), x, y, 100, { font: "mono", size: 34, color: "accent" });
 }
 
-export const haze: Design = {
-  id: "haze",
-  name: "Haze",
-  mood: "Your own colours, out of focus",
-  palette: "ink",
-  backdrop: "blur",
-  film: "kodak_portra_400",
-  fonts: ["instrument-italic", "hanken"],
-  frame: "round",
-  titles: ["Golden hour", "Half asleep", "Warm air", "Until it got dark"],
-  remarks: ["Untitled"],
-  covers: [
-    spread(1, 1, (k) => {
-      k.photo(170, k.H * 0.13, 740, k.H * 0.6, { frame: "round", shadow: true });
-      k.title(80, k.H * 0.775, 920, {
-        font: "instrument-italic",
-        size: 122,
-        align: "center",
-        lines: 1,
-        color: "#ffffff",
-      });
-      k.text(k.words.when, 80, k.H * 0.885, 920, {
-        size: 36,
-        align: "center",
-        color: "#ffffff",
-      });
-    }),
-  ],
-  spreads: [
-    spread(1, 1, (k) => {
-      k.photo(90, k.H * 0.12, 900, k.H * 0.76, { frame: "round", shadow: true });
-    }),
-    spread(2, 1, (k) => {
-      k.photo(200, k.H * 0.17, 1760, k.H * 0.66, { frame: "round", shadow: true });
-    }),
-    spread(1, 2, (k) => {
-      k.photo(90, k.H * 0.09, 900, k.H * 0.4, { frame: "round", shadow: true });
-      k.photo(90, k.H * 0.51, 900, k.H * 0.4, { frame: "round", shadow: true });
-    }),
-    spread(2, 3, (k) => {
-      k.photo(90, k.H * 0.14, 560, k.H * 0.52, { frame: "round", shadow: true });
-      k.photo(710, k.H * 0.34, 720, k.H * 0.4, { frame: "round", shadow: true });
-      k.photo(1490, k.H * 0.2, 500, k.H * 0.5, { frame: "round", shadow: true });
-    }),
-    spread(1, 4, (k) => {
-      for (const [x, y] of [
-        [90, 0.1],
-        [555, 0.1],
-        [90, 0.515],
-        [555, 0.515],
-      ] as const) {
-        k.photo(x, k.H * y, 435, k.H * 0.385, { frame: "round", shadow: true });
-      }
-    }),
-  ],
-};
-
 export const longview: Design = {
   id: "longview",
   name: "Long view",

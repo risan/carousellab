@@ -52,7 +52,6 @@ export const scrapbook: Design = {
       k.title(80, k.H * 0.665, 690, { font: "reenie", size: 210, leading: 0.72, rot: -3 });
       k.mark("underline", 110, k.H * 0.915, 470, 60);
       k.text(k.words.when, 1500, k.H * 0.63, 500, { ...pen, rot: -2 });
-      k.mark("heart", 1840, k.H * 0.72, 130, 122, { rot: 10 });
     }),
     spread(1, 1, (k) => {
       taped(k, 130, k.H * 0.11, 820, k.H * 0.56, -2.5);
@@ -70,7 +69,6 @@ export const scrapbook: Design = {
     spread(1, 1, (k) => {
       const i = taped(k, 120, k.H * 0.13, 840, k.H * 0.6, tilt(k, 3));
       k.text(k.caption(i), 160, k.H * 0.79, 600, { ...pen, rot: -2 });
-      k.mark("sparkle", 830, k.H * 0.78, 120, 120, { rot: 8 });
     }),
     spread(2, 1, (k) => {
       const i = taped(k, 320, k.H * 0.12, 1440, k.H * 0.64, -1.6);
@@ -87,7 +85,6 @@ export const scrapbook: Design = {
       const i = taped(k, 700, k.H * 0.3, 800, k.H * 0.5, -3);
       taped(k, 1520, k.H * 0.09, 480, k.H * 0.42, 4);
       k.text(k.caption(i), 160, k.H * 0.72, 480, { ...pen, rot: -3 });
-      k.mark("flower", 1720, k.H * 0.64, 210, 210, { rot: 12 });
     }),
     spread(1, 4, (k) => {
       taped(k, 50, k.H * 0.06, 500, k.H * 0.42, -4);
@@ -162,7 +159,6 @@ export const instants: Design = {
       pegged(k, 1080 - w / 2, w, -2);
       pegged(k, 2100 - w, w, 4);
       k.text(k.caption(i), 80, k.H * 0.9, 920, { ...hand, anchor: "bottom" });
-      k.mark("sun", 1800, k.H * 0.79, 190, 190);
     }),
     spread(1, 4, (k) => {
       line(k, 1);
@@ -229,14 +225,12 @@ export const postcards: Design = {
     spread(1, 2, (k) => {
       k.photo(80, k.H * 0.08, 640, k.H * 0.47, { frame: "stamp", shadow: true, rot: -3 });
       k.photo(400, k.H * 0.47, 600, k.H * 0.45, { frame: "stamp", shadow: true, rot: 3 });
-      k.mark("sparkle", 810, k.H * 0.2, 130, 130, { rot: 12 });
     }),
     spread(2, 3, (k) => {
       k.photo(90, k.H * 0.12, 640, k.H * 0.56, { frame: "stamp", shadow: true, rot: 2 });
       const i = k.photo(690, k.H * 0.4, 820, k.H * 0.48, { frame: "stamp", shadow: true, rot: -3 });
       k.photo(1470, k.H * 0.1, 580, k.H * 0.54, { frame: "stamp", shadow: true, rot: 3 });
       k.text(k.caption(i), 1580, k.H * 0.75, 520, { ...script, size: 92, color: "accent" });
-      k.mark("sparkle", 890, k.H * 0.16, 170, 170, { rot: 10 });
     }),
     spread(1, 4, (k) => {
       for (const [x, y, rot] of [

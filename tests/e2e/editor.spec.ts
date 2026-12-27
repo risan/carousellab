@@ -51,7 +51,9 @@ test("saved slides have the right size and fit together at the folds", async ({ 
 });
 
 test("a blurred background goes on over empty slides", async ({ page }) => {
-  await start(page, PHOTOS.slice(0, 1), "haze");
+  await start(page, PHOTOS.slice(0, 1), "gallery");
+  await openTool(page, "Colour");
+  await page.getByRole("button", { name: "Your photo" }).click();
   const shown = page.getByTestId("stage").locator("canvas");
   const count = await shown.count();
   await page.getByRole("button", { name: `Add an empty slide after slide ${count}` }).click();
@@ -440,4 +442,16 @@ test.describe("files from a phone", () => {
     await openTool(page, "Photos");
     await expect(page.getByRole("button", { name: "Photo 1: phone.heic" })).toBeVisible();
   });
+});
+
+test("a black and white design stays black and white after a shuffle", async ({ page }) => {
+  await start(page, PHOTOS.slice(0, 2), "lowercase");
+  await openTool(page, "Colour");
+
+  for (let i = 0; i < 4; i++) {
+    await page.getByRole("button", { name: "Shuffle" }).click();
+    await expect(
+      page.locator("button[aria-pressed=true]", { hasText: /Black on|White on/ }),
+    ).toHaveCount(1);
+  }
 });

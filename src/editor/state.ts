@@ -17,7 +17,7 @@ import { COLUMNS, MAX_SLIDES, TILE, WIDTH, changeFormat, heightOf } from "../lib
 import { innerRect } from "../lib/frames";
 import type { Rect } from "../lib/geometry";
 import { MARKS } from "../lib/marks";
-import { PALETTES } from "../lib/palettes";
+import { MONO, PALETTES } from "../lib/palettes";
 import { readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
 import { drawPart, type Pictures } from "../lib/render";
@@ -598,9 +598,10 @@ export function shuffle(): void {
   const value = doc.value!;
   const wasTouched = value.touched;
   const design = designOf(value.design);
-  const others = Object.values(PALETTES).filter(
-    ({ colors }) => colors.paper !== value.palette.paper,
-  );
+  const fitting = MONO.includes(design.palette)
+    ? MONO.map((id) => PALETTES[id])
+    : Object.values(PALETTES);
+  const others = fitting.filter(({ colors }) => colors.paper !== value.palette.paper);
   value.seed++;
 
   if (!value.ownTitle) {

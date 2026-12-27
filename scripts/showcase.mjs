@@ -1,34 +1,34 @@
 // Draws the pictures of the home page with the real editor code. Needs `npm run dev -- --port 4391` in another terminal.
-// `npm run showcase -- gallery ribbon` draws only those designs, and `-- icons` only the icons.
+// `npm run showcase -- gallery receipt` draws only those designs, and `-- icons` only the icons.
 import { writeFile, mkdir } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 
 const ADDRESS = "http://localhost:4391";
 const SCENES = {
+  lowercase: "seed=2&photos=9&when=May+2026&title=nothing+planned",
+  midnight: "seed=2&photos=11&when=May+2026&title=still+awake",
+  receipt: "seed=2&photos=9&when=May+2026&title=One+good+day",
+  booth: "seed=1&photos=16&when=May+2026&title=one+more+try",
+  numbers: "seed=1&photos=10&when=May+2026&title=in+no+order",
   scrapbook: "seed=2&photos=9&title=Lisbon+in+May&when=May+2026",
   gallery: "photos=8&title=The+quiet+coast&when=May+2026",
   issue: "seed=1&photos=9&title=Good+company&when=May+2026",
-  ribbon: "seed=2&photos=9&title=Best+day+ever&when=May+2026",
   longview: "seed=1&photos=6&when=May+2026",
   instants: "seed=1&photos=9&title=The+good+ones&when=May+2026",
   loud: "seed=1&photos=8&title=Go+outside&when=May+2026",
   contact: "seed=1&photos=14&when=May+2026",
-  riviera: "seed=1&photos=8&title=Ciao+bella&when=May+2026",
   postcards: "seed=1&photos=8&title=Wish+you+were+here&when=May+2026",
-  afterglow: "seed=1&photos=8&when=May+2026",
   index: "seed=1&photos=10&when=May+2026",
-  tiles: "seed=1&photos=12&when=May+2026",
   stills: "seed=1&photos=7&when=May+2026",
-  haze: "seed=1&photos=7&when=May+2026",
   "grid-photo": "photos=1",
-  "grid-checkers": "photos=9&title=Lisbon+in+May&when=May+2026",
+  "grid-checkers": "photos=9&title=nothing+planned&when=May+2026",
   "grid-collage": "photos=9",
   "grid-poster": "names=lighthouse&title=Go+outside&when=May+2026",
 };
 const FILMS = ["", "kodak_portra_400", "kodak_kodachrome_64", "cinestill_800t", "kodak_tri_x_400"];
 const asked = process.argv.slice(2);
 const isIcons = asked[0] === "icons";
-const names = isIcons ? [] : asked.length ? asked : Object.keys(SCENES);
+const names = isIcons ? [] : asked.length ? [...asked] : Object.keys(SCENES);
 await mkdir("public/designs", { recursive: true });
 const browser = await chromium.launch({
   // Uses the graphics card, also inside of WSL. Without one, each design takes half a minute.

@@ -74,6 +74,17 @@ function string(context: Context, w: number, h: number): void {
   context.stroke();
 }
 
+function barcode(context: Context, w: number, h: number): void {
+  const next = random(5);
+  const unit = w / 110;
+
+  for (let x = 0; x < 109;) {
+    const bar = Math.min(110 - x, 1 + Math.floor(next() * 3));
+    context.fillRect(x * unit, 0, bar * unit, h);
+    x += bar + 1 + Math.floor(next() * 3);
+  }
+}
+
 function filmstrip(context: Context, w: number, h: number): void {
   const holes = context.fillStyle;
   context.fillStyle = "#1f1a17";
@@ -200,6 +211,7 @@ export const MARKS: Record<MarkKind, Mark> = {
   },
   block: { name: "Block", size: [420, 420], draw: (context, w, h) => context.fillRect(0, 0, w, h) },
   line: { name: "Line", size: [420, 4], draw: (context, w, h) => context.fillRect(0, 0, w, h) },
+  barcode: { name: "Barcode", size: [600, 130], draw: barcode },
   string: { name: "String", size: [2160, 90], draw: string },
   filmstrip: { name: "Film strip", size: [2160, 440], draw: filmstrip },
 };
@@ -220,5 +232,6 @@ export const DRAWINGS: MarkKind[] = [
   "disc",
   "block",
   "line",
+  "barcode",
   "filmstrip",
 ];

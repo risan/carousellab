@@ -1,6 +1,5 @@
 import { COLUMNS, TILE, WIDTH } from "../formats";
 import type { Rect } from "../geometry";
-import type { MarkKind } from "../types";
 import type { GridDesign, Kit } from "./kit";
 import { mosaic } from "./mosaic";
 import { taped, tilt } from "./paper";
@@ -88,19 +87,19 @@ function photoTiles(rows: number, count: number): [x: number, y: number, size: n
   return (count >= even.length ? even : odd).slice(0, count);
 }
 
-const DRAWN: MarkKind[] = ["flower", "sun", "smile", "heart", "sparkle"];
+const tight = { font: "tight", tracking: -0.055, leading: 0.9 } as const;
 
 export const checkers: GridDesign = {
   id: "grid-checkers",
   name: "Checkerboard",
-  mood: "Photos, colours and words take turns",
-  palette: "sorbet",
+  mood: "Photos and words take turns",
+  palette: "mono",
   backdrop: "plain",
-  film: "kodak_gold_200",
-  fonts: ["shrikhand", "hanken-bold"],
+  film: "kodak_tri_x_400",
+  fonts: ["tight", "tight-medium"],
   frame: "none",
-  titles: ["Oh, hello", "Sweet spot", "Best day ever"],
-  remarks: ["More of this", "Yes, again", "Good things only"],
+  titles: ["nothing planned", "good days only", "same place, again"],
+  remarks: ["no notes", "all of this", "stay a bit", "as it was", "one more", "say when"],
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const photos = photoTiles(rows, shapes.length);
@@ -111,8 +110,7 @@ export const checkers: GridDesign = {
       k.photo(x * WIDTH, y * TILE, size * WIDTH, size * TILE);
     }
 
-    const words = [k.words.when, k.remark(0), k.remark(1)];
-    let i = 0;
+    let words = 0;
 
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < COLUMNS; column++) {
@@ -121,37 +119,19 @@ export const checkers: GridDesign = {
         }
 
         const [x, y] = [column * WIDTH, row * TILE];
-        const middle = TILE / 2;
+        const isDark = words % 2 === 0;
+        const color = isDark ? "paper" : "ink";
+        k.mark("block", x, y, WIDTH, TILE, { color: isDark ? "ink" : "paper" });
 
-        if (i === 0) {
-          k.mark("block", x, y, WIDTH, TILE, { color: "ink" });
-          k.title(x + 90, y + 100, 900, {
-            font: "shrikhand",
-            size: 300,
-            leading: 0.95,
-            lines: 3,
-            color: "paper",
-          });
-        } else if (i % 2) {
-          k.mark("block", x, y, WIDTH, TILE, { color: i % 4 === 1 ? "accent" : "soft" });
-          const mark = DRAWN[(k.words.title.length + i) % DRAWN.length]!;
-          k.mark(mark, x + 270, y + middle - 270, 540, 540, {
-            color: i % 4 === 1 ? "paper" : "accent",
-          });
+        if (words === 0) {
+          k.title(x + 70, y + 70, 940, { ...tight, size: 290, lines: 3, color });
         } else {
-          const isDark = i % 4 === 0;
-          k.mark("block", x, y, WIDTH, TILE, { color: isDark ? "ink" : "paper" });
-          k.text(words[(i / 2 - 1) % words.length]!, x + 90, y + TILE - 100, 900, {
-            font: "shrikhand",
-            size: 190,
-            leading: 1,
-            lines: 3,
-            anchor: "bottom",
-            color: isDark ? "paper" : "ink",
-          });
+          const text = words === 1 ? k.words.when : k.remark(words - 2);
+          const place = { size: 250, lines: 3, anchor: "bottom", color } as const;
+          k.text(text, x + 70, y + TILE - 90, 940, { ...tight, ...place });
         }
 
-        i++;
+        words++;
       }
     }
   },

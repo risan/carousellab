@@ -13,9 +13,9 @@ test("the home page leads to every design", async ({ page }) => {
     return answers.filter(({ ok }) => !ok).map(({ url }) => url);
   });
   expect(missing).toEqual([]);
-  await page.getByRole("link", { name: "Use the design Riviera" }).click();
+  await page.getByRole("link", { name: "Use the design Midnight" }).click();
   await page.locator("input[type=file]").setInputFiles(PHOTOS);
-  await expect(page.locator("[data-design=riviera]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-design=midnight]")).toHaveAttribute("aria-pressed", "true");
 });
 
 test.describe("on a phone", () => {

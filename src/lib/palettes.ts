@@ -8,6 +8,9 @@ const palette = (paper: string, ink: string, accent: string, soft: string): Pale
 });
 
 export const PALETTES = {
+  mono: { name: "Black on white", colors: palette("#ffffff", "#0a0a0a", "#0a0a0a", "#ececec") },
+  noir: { name: "White on black", colors: palette("#0a0a0a", "#ffffff", "#ffffff", "#262626") },
+  fog: { name: "Black on grey", colors: palette("#e4e4e2", "#0a0a0a", "#0a0a0a", "#cfcfcc") },
   plaster: { name: "Plaster", colors: palette("#edebe6", "#24211e", "#a2542f", "#d8d3c9") },
   newsstand: { name: "Newsstand", colors: palette("#ffffff", "#111111", "#e2231a", "#e8e8e4") },
   sorbet: { name: "Sorbet", colors: palette("#fbd0da", "#6b0f24", "#ee3b2b", "#fff0ec") },
@@ -29,3 +32,6 @@ export const PALETTES = {
 } satisfies Record<string, { name: string; colors: Palette }>;
 
 export type PaletteId = keyof typeof PALETTES;
+
+/** Designs in black and white stay like that when people shuffle. */
+export const MONO: PaletteId[] = ["mono", "noir", "fog"];

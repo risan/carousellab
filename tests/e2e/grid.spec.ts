@@ -55,7 +55,7 @@ test("changes between a carousel and a grid, and between sizes", async ({ page }
   }
 
   await page.getByRole("button", { name: "Carousel", exact: true }).click();
-  await expect(page.locator("[data-design=scrapbook]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-design=lowercase]")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: "Portrait 4:5" })).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByText("3 posts. The lines show")).toBeVisible();
