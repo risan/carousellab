@@ -27,6 +27,8 @@ export const FONTS: Record<string, Font> = {
   italiana: font("Serif", "Italiana", "Italiana"),
   hanken: font("Sans", "Hanken", "Hanken Grotesk Variable", "500"),
   "hanken-bold": font("Sans", "Hanken Bold", "Hanken Grotesk Variable", "700"),
+  tight: font("Sans", "Tight Bold", "Inter Tight Variable", "700"),
+  "tight-medium": font("Sans", "Tight", "Inter Tight Variable", "500"),
   space: font("Sans", "Space", "Space Grotesk Variable", "500"),
   syne: font("Sans", "Syne", "Syne Variable", "700"),
   archivo: font("Sans", "Archivo Wide", "Archivo Variable", "750 expanded"),

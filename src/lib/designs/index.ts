@@ -1,28 +1,28 @@
-import { afterglow, ribbon, riviera } from "./bright";
-import { issue, loud, tiles } from "./bold";
+import { issue, loud } from "./bold";
 import { contact, stills } from "./film";
 import { checkers, collage, pinned, poster, wall, whole } from "./grids";
 import type { Design, GridDesign, Look } from "./kit";
+import { booth, lowercase, midnight, numbers, receipt } from "./mono";
 import { instants, postcards, scrapbook } from "./paper";
-import { gallery, haze, index, longview } from "./quiet";
+import { gallery, index, longview } from "./quiet";
 
 /** The first one is what people see when they add their first photos. */
 export const DESIGNS: Design[] = [
-  scrapbook,
+  lowercase,
+  midnight,
+  receipt,
   gallery,
+  booth,
   issue,
-  ribbon,
+  numbers,
   longview,
-  instants,
-  loud,
+  scrapbook,
   contact,
-  riviera,
-  haze,
-  postcards,
+  instants,
   stills,
-  tiles,
-  afterglow,
   index,
+  loud,
+  postcards,
 ];
 
 /** The designs for the profile grid. */

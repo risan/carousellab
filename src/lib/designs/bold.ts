@@ -133,7 +133,6 @@ export const loud: Design = {
       // The words run over the fold and over the photo.
       k.title(48, k.H * 0.05, 2060, { ...loudly, size: k.H * 0.36, lines: 1, leading: 1.05 });
       k.text(k.words.when, 60, k.H - 64, 480, { font: "space", size: 36, anchor: "bottom" });
-      k.mark("flower", 1720, k.H * 0.6, 300, 300, { color: "ink" });
     }),
     spread(1, 1, (k) => {
       k.photo(60, k.H * 0.4, 960, k.H * 0.6 - 60);
@@ -177,90 +176,3 @@ export const loud: Design = {
     }),
   ],
 };
-
-export const tiles: Design = {
-  id: "tiles",
-  name: "Tiles",
-  mood: "Blocks of colour and photos",
-  palette: "lilac",
-  backdrop: "plain",
-  film: "fujifilm_superia_200",
-  fonts: ["shoulders", "space"],
-  frame: "none",
-  titles: ["Bits and pieces", "Colour days", "All together now", "Pick a square"],
-  remarks: ["More", "Again", "This too"],
-  covers: [
-    spread(2, 3, (k) => {
-      const [c, r] = [540, k.H / 3];
-      k.mark("block", 0, 0, 2 * c, r, { color: "accent" });
-      k.title(44, 26, 2 * c - 88, { ...tileType, size: r * 0.52, color: "paper" });
-      k.photo(0, r, 3 * c, 2 * r);
-      k.photo(2 * c, 0, c, r);
-      k.mark("block", 3 * c, 0, c, r, { color: "ink" });
-      k.mark("sun", 3 * c + 95, r / 2 - 175, 350, 350, { color: "accent" });
-      k.photo(3 * c, r, c, 2 * r);
-    }),
-    spread(1, 1, (k) => {
-      k.mark("block", 0, k.H * 0.64, 1080, k.H * 0.36, { color: "accent" });
-      k.photo(0, 0, 1080, k.H * 0.64);
-      k.title(48, k.H * 0.665, 984, { ...tileType, size: k.H * 0.17, color: "paper" });
-    }),
-  ],
-  spreads: [
-    spread(1, 1, (k) => {
-      k.mark("block", 0, k.H * 0.75, 540, k.H * 0.25, { color: "ink" });
-      k.mark("block", 540, k.H * 0.75, 540, k.H * 0.25, { color: "accent" });
-      k.photo(0, 0, 1080, k.H * 0.75);
-      k.text(k.number(0), 44, k.H * 0.77, 460, {
-        ...tileType,
-        size: k.H * 0.2,
-        leading: 1,
-        color: "paper",
-      });
-      k.mark("smile", 810 - 105, k.H * 0.875 - 105, 210, 210, { color: "paper" });
-    }),
-    spread(2, 3, (k) => {
-      const [c, r] = [540, k.H / 3];
-      k.photo(0, 0, c, 2 * r);
-      k.mark("block", 0, 2 * r, c, r, { color: "soft" });
-      k.mark("flower", 130, 2 * r + r / 2 - 140, 280, 280, { color: "accent" });
-      k.photo(c, 0, 2 * c, 2 * r);
-      k.mark("block", c, 2 * r, 2 * c, r, { color: "ink" });
-      k.title(c + 44, 2 * r + 26, 2 * c - 88, {
-        ...tileType,
-        size: r * 0.52,
-        color: "paper",
-      });
-      k.mark("block", 3 * c, 0, c, r, { color: "accent" });
-      k.mark("disc", 3 * c + 110, r / 2 - 160, 320, 320, { color: "paper" });
-      k.photo(3 * c, r, c, 2 * r);
-    }),
-    spread(1, 2, (k) => {
-      k.photo(0, 0, 1080, k.H / 2);
-      k.photo(540, k.H / 2, 540, k.H / 2);
-      k.mark("block", 0, k.H / 2, 540, k.H / 2, { color: "soft" });
-      k.mark("heart", 130, k.H * 0.75 - 130, 280, 260, { color: "accent" });
-    }),
-    spread(2, 1, (k) => {
-      k.photo(0, 0, 1620, k.H);
-      k.mark("block", 1620, 0, 540, k.H / 2, { color: "accent" });
-      k.mark("block", 1620, k.H / 2, 540, k.H / 2, { color: "ink" });
-      k.mark("sparkle", 1890 - 160, k.H * 0.25 - 160, 320, 320, { color: "paper" });
-      k.text(k.words.when, 1660, k.H - 40, 460, {
-        font: "space",
-        size: 40,
-        anchor: "bottom",
-        color: "paper",
-      });
-    }),
-    spread(1, 4, (k) => {
-      const r = k.H / 3;
-      k.photo(0, 0, 540, r);
-      k.photo(540, 0, 540, 2 * r);
-      k.photo(0, r, 540, 2 * r);
-      k.photo(540, 2 * r, 540, r);
-    }),
-  ],
-};
-
-const tileType = { font: "shoulders", caps: true, leading: 0.9, tracking: -0.01 } as const;

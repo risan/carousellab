@@ -1,3 +1,4 @@
+import { layerAt } from "./geometry";
 import type { Doc, FormatId } from "./types";
 
 /** Width of a slide in the units of a design. */
@@ -47,6 +48,10 @@ export function partsOf({ slides, rows }: Pick<Doc, "slides" | "rows">): Part[] 
 /** Moves an edited carousel to another shape. Frames stretch and show more or less of their photo. */
 export function changeFormat(doc: Doc, format: FormatId): void {
   const scale = FORMATS[format].height / heightOf(doc);
+  // Turned photos on a turned block are a strip. They move with their block, so they stay on it.
+  const strips = doc.layers.flatMap((layer) =>
+    layer.type === "mark" && layer.mark === "block" && layer.rot !== 0 ? [{ ...layer }] : [],
+  );
 
   for (const layer of doc.layers) {
     if (layer.type === "text") {
@@ -54,13 +59,18 @@ export function changeFormat(doc: Doc, format: FormatId): void {
       continue;
     }
 
-    // Upright frames can take another shape. Turned ones and drawings would look bent.
-    if (layer.type === "photo" && layer.rot === 0 && layer.frame !== "instant") {
+    // Upright frames and blocks can take another shape. Turned ones and drawings would look bent.
+    const canStretch = layer.type === "photo" ? layer.frame !== "instant" : layer.mark === "block";
+
+    if (canStretch && layer.rot === 0) {
       layer.y *= scale;
       layer.h *= scale;
-    } else {
-      layer.y = (layer.y + layer.h / 2) * scale - layer.h / 2;
+      continue;
     }
+
+    const [x, y] = [layer.x + layer.w / 2, layer.y + layer.h / 2];
+    const strip = strips.find((block) => block.rot === layer.rot && layerAt([block], x, y));
+    layer.y += (strip ? strip.y + strip.h / 2 : y) * (scale - 1);
   }
 
   doc.format = format;

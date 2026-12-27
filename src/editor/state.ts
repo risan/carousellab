@@ -17,7 +17,7 @@ import { COLUMNS, MAX_SLIDES, TILE, WIDTH, changeFormat, heightOf } from "../lib
 import { innerRect } from "../lib/frames";
 import type { Rect } from "../lib/geometry";
 import { MARKS } from "../lib/marks";
-import { PALETTES } from "../lib/palettes";
+import { MONO, PALETTES } from "../lib/palettes";
 import { readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
 import { drawPart, type Pictures } from "../lib/render";
@@ -553,6 +553,18 @@ const carouselOf = (id: string) => DESIGNS.find((design) => design.id === id) ??
 
 /** Lays out all photos again. Returns how many have no place. */
 function layOut(value: Doc): number {
+  const known = designOf(value.design);
+
+  // Projects of an earlier version can have a design that is gone. Their colours do not fit to another one.
+  if (known.id !== value.design) {
+    return applyDesign(value, known.id);
+  }
+
+  // Also for a design that got another film since then.
+  if (!value.ownFilm) {
+    value.film = { ...value.film, id: known.film };
+  }
+
   const all = metas(value);
   const { rows, format, seed } = value;
   const words = { title: value.title, when: whenOf(all) };
@@ -577,10 +589,6 @@ function applyDesign(value: Doc, id: string): number {
     value.title = design.titles[value.seed % design.titles.length]!;
   }
 
-  if (!value.ownFilm) {
-    value.film = { ...value.film, id: design.film };
-  }
-
   return layOut(value);
 }
 
@@ -598,9 +606,10 @@ export function shuffle(): void {
   const value = doc.value!;
   const wasTouched = value.touched;
   const design = designOf(value.design);
-  const others = Object.values(PALETTES).filter(
-    ({ colors }) => colors.paper !== value.palette.paper,
-  );
+  const fitting = MONO.includes(design.palette)
+    ? MONO.map((id) => PALETTES[id])
+    : Object.values(PALETTES);
+  const others = fitting.filter(({ colors }) => colors.paper !== value.palette.paper);
   value.seed++;
 
   if (!value.ownTitle) {
@@ -745,6 +754,15 @@ function putPhoto(layer: PhotoLayer, id: string | null): void {
 /** Decides on which side of a fold a layer is, also when it lies right across it. */
 const middleOf = ({ x, w }: Layer) => x + w / 2;
 
+/** The same for all photos in a turned strip, so they are read from top to bottom. */
+const columnOf = (value: Doc, layer: PhotoLayer) =>
+  value.rows
+    ? middleOf(layer)
+    : Math.round(
+        middleOf(layer) +
+          (layer.y + layer.h / 2 - heightOf(value) / 2) * Math.tan((layer.rot * Math.PI) / 180),
+      );
+
 const rowOf = (value: Doc, { y, h }: PhotoLayer) =>
   value.rows ? Math.floor((y + h / 2) / TILE) : 0;
 
@@ -761,7 +779,10 @@ export const photoOrder = computed(() => {
       layer.type === "photo" && layer.photo ? [{ ...layer, photo: layer.photo }] : [],
     )
     // A grid is read row by row. In a carousel, only frames above each other go from top to bottom.
-    .toSorted((a, b) => rowOf(value, a) - rowOf(value, b) || middleOf(a) - middleOf(b) || a.y - b.y)
+    .toSorted(
+      (a, b) =>
+        rowOf(value, a) - rowOf(value, b) || columnOf(value, a) - columnOf(value, b) || a.y - b.y,
+    )
     .map(({ photo }) => photo);
 
   return [...new Set([...shown, ...value.photos])];

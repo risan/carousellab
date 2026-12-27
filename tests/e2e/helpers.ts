@@ -67,6 +67,30 @@ export async function withoutFilm(page: Page): Promise<void> {
   await page.getByRole("button", { name: "No film" }).click();
 }
 
+/** Changes the stored project, to test with one that an earlier version could have made. */
+export async function changeStored(page: Page, change: object): Promise<void> {
+  await page.evaluate(
+    (value) =>
+      new Promise<void>((done) => {
+        indexedDB.open("carousel-lab").onsuccess = ({ target }) => {
+          const db = (target as IDBOpenDBRequest).result;
+          const transaction = db.transaction("projects", "readwrite");
+          const store = transaction.objectStore("projects");
+          store.getAll().onsuccess = (event) => {
+            const [project] = (event.target as IDBRequest).result;
+            Object.assign(project.doc, value);
+            store.put(project);
+          };
+          transaction.oncomplete = () => {
+            db.close();
+            done();
+          };
+        };
+      }),
+    change,
+  );
+}
+
 /** Clicks on a place of the first slide, as shares of its width and height. */
 export async function clickSlide(page: Page, x: number, y: number): Promise<void> {
   const box = (await page.getByTestId("stage").locator("canvas").first().boundingBox())!;

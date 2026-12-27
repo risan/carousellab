@@ -2,6 +2,7 @@
 import Head from "../components/Head.astro";
 import Wordmark from "../editor/Wordmark.vue";
 import { DESIGNS, GRIDS } from "../lib/designs";
+import { PALETTES } from "../lib/palettes";
 
 const title = "Carousel Lab – free seamless carousel maker for Instagram";
 const description =
@@ -109,10 +110,10 @@ const data = [
       <div class="overflow-x-clip pb-20 sm:pb-28">
         <div class="hero-strip relative w-max shadow-[0_30px_70px_-30px_rgb(58_10_24/0.55)]">
           <img
-            src="/designs/scrapbook.webp"
+            src="/designs/midnight.webp"
             width="2721"
             height="567"
-            alt="A carousel of six slides. Taped photos of a trip to Lisbon run from one slide into the next."
+            alt="A black carousel of six slides. Large white words and a black and white photo of a cove run from the first slide into the second."
             class="h-[clamp(19rem,42vw,35.4rem)] w-auto max-w-none"
             fetchpriority="high"
           />
@@ -227,8 +228,8 @@ const data = [
         <ul class="grid gap-x-10 gap-y-6 text-lg sm:grid-cols-3">
           <li>
             <strong class="block">Colours that fit</strong>
-            18 hand-picked palettes, and three more that Carousel Lab makes from the colours in your
-            photos.
+            {Object.keys(PALETTES).length} hand-picked palettes, and three more that Carousel Lab
+            makes from the colours in your photos.
           </li>
           <li>
             <strong class="block">Everything can move</strong>

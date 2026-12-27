@@ -4,7 +4,7 @@ import { plan, planGrid, whenOf } from "../lib/designs";
 import type { Design, GridDesign } from "../lib/designs/kit";
 import { COLUMNS, WIDTH, heightOf } from "../lib/formats";
 import { loadFonts } from "../lib/fonts";
-import { PALETTES } from "../lib/palettes";
+import { MONO, PALETTES } from "../lib/palettes";
 import { drawPart } from "../lib/render";
 import { forgetLayouts } from "../lib/text";
 import type { Doc } from "../lib/types";
@@ -62,6 +62,13 @@ function draw(): void {
   context.fillRect(0, 0, target.width, target.height);
   const get = (photo: string) => darkroom.get(photo, "", plain);
   drawPart(context, shown, { get, small: get }, { from: 0, count, scale });
+
+  // These designs come with a black and white film, and developing it only for this small picture would take long.
+  if (MONO.includes(props.design.palette) && !doc.value?.ownFilm) {
+    context.globalCompositeOperation = "saturation";
+    context.fillStyle = "#808080";
+    context.fillRect(0, 0, target.width, target.height);
+  }
 }
 
 function update(): void {
