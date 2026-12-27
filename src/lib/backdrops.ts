@@ -1,3 +1,4 @@
+import { WIDTH } from "./formats";
 import { random } from "./random";
 import type { BackdropKind, Palette } from "./types";
 
@@ -17,16 +18,48 @@ interface BackdropJob {
 }
 
 /** The ones to choose from. Projects of the first version can still have one of the others. */
-export const BACKDROPS: Partial<Record<BackdropKind, string>> = {
-  plain: "Plain",
-  paper: "Paper",
-  grid: "Grid",
-  ruled: "Ruled",
-  dots: "Dots",
-  checks: "Checks",
-  stripes: "Stripes",
-  blur: "Your photo",
-};
+export const BACKDROPS: { name: string; kinds: Partial<Record<BackdropKind, string>> }[] = [
+  {
+    name: "Paper",
+    kinds: {
+      plain: "Plain",
+      paper: "Paper",
+      flecks: "Recycled",
+      fibres: "Handmade",
+      crumple: "Crumpled",
+      linen: "Linen",
+      torn: "Torn",
+      blur: "Your photo",
+    },
+  },
+  {
+    name: "Lines",
+    kinds: {
+      grid: "Grid",
+      graph: "Graph paper",
+      ruled: "Ruled",
+      notebook: "Notebook",
+      crosses: "Crosses",
+      pinstripe: "Pinstripe",
+      contours: "Contours",
+    },
+  },
+  {
+    name: "Pattern",
+    kinds: {
+      dots: "Dots",
+      halftone: "Halftone",
+      terrazzo: "Terrazzo",
+      checks: "Checks",
+      gingham: "Gingham",
+      stripes: "Stripes",
+      diagonal: "Diagonal",
+      blocks: "Blocks",
+      circles: "Circles",
+      split: "Two halves",
+    },
+  },
+];
 
 let grain: HTMLCanvasElement | undefined;
 
@@ -56,8 +89,8 @@ function grainTile(): HTMLCanvasElement {
 
 const TAU = Math.PI * 2;
 
-function lines(context: Context, job: BackdropJob, step: number, across: boolean): void {
-  context.lineWidth = 2;
+function lines(context: Context, job: BackdropJob, step: number, across: boolean, width = 2): void {
+  context.lineWidth = width;
   context.beginPath();
 
   // Starts in the middle, so the space at the top and at the bottom is the same.
@@ -207,6 +240,359 @@ function blur(context: Context, job: BackdropJob): void {
   context.globalAlpha = 1;
 }
 
+/** Calls back for each cell of a grid that can be seen. The numbers from "next" belong to the cell, not to the slide. */
+function cells(
+  job: BackdropJob,
+  size: number,
+  salt: number,
+  draw: (x: number, y: number, next: () => number, column: number, row: number) => void,
+): void {
+  for (let column = Math.floor(job.from / size) - 1; column * size < job.to + size; column++) {
+    for (let row = -1; row * size < job.height + size; row++) {
+      draw(
+        column * size,
+        row * size,
+        random((column + 5) * 7919 + row * 104729 + salt + job.seed * 31),
+        column,
+        row,
+      );
+    }
+  }
+}
+
+/** Small bits of other paper, as in recycled board. */
+function flecks(context: Context, job: BackdropJob): void {
+  for (const [color, size, alpha, salt] of [
+    [job.palette.ink, 60, 0.5, 1],
+    [job.palette.accent, 170, 0.8, 2],
+    [job.palette.soft, 48, 1, 3],
+  ] as const) {
+    context.fillStyle = color;
+    context.globalAlpha = alpha;
+    context.beginPath();
+    cells(job, size, salt, (x, y, next) => {
+      const [cx, cy] = [x + next() * size, y + next() * size];
+      const [w, h] = [1.5 + next() ** 3 * 6, 1.2 + next() * 2.2];
+      const angle = next() * Math.PI;
+      context.moveTo(cx + Math.cos(angle) * w, cy + Math.sin(angle) * w);
+      context.ellipse(cx, cy, w, h, angle, 0, TAU);
+    });
+    context.fill();
+  }
+
+  context.globalAlpha = 1;
+}
+
+/** Long thin threads, as in handmade paper. */
+function fibres(context: Context, job: BackdropJob): void {
+  context.lineCap = "round";
+
+  for (const [color, size, width, alpha, salt] of [
+    [job.palette.soft, 74, 3.4, 1, 4],
+    [job.palette.ink, 210, 1.6, 0.3, 5],
+    [job.palette.accent, 390, 2.4, 0.65, 6],
+  ] as const) {
+    context.strokeStyle = color;
+    context.globalAlpha = alpha;
+    context.lineWidth = width;
+    context.beginPath();
+    cells(job, size, salt, (x, y, next) => {
+      const [cx, cy] = [x + next() * size, y + next() * size];
+      const at = () => (next() - 0.5) * 110;
+      context.moveTo(cx, cy);
+      context.bezierCurveTo(cx + at(), cy + at(), cx + at(), cy + at(), cx + at(), cy + at());
+    });
+    context.stroke();
+  }
+
+  context.globalAlpha = 1;
+}
+
+/** Chips of stone. */
+function terrazzo(context: Context, job: BackdropJob): void {
+  const colors = [job.palette.soft, job.palette.accent, job.palette.soft, job.palette.ink];
+  cells(job, 118, 7, (x, y, next) => {
+    const [cx, cy] = [x + 20 + next() * 78, y + 20 + next() * 78];
+    const radius = 12 + next() ** 2 * 40;
+    const corners = 4 + Math.floor(next() * 3);
+    const turn = next() * TAU;
+    context.fillStyle = colors[Math.floor(next() * colors.length)]!;
+    context.beginPath();
+
+    for (let i = 0; i < corners; i++) {
+      const angle = turn + ((i + next() * 0.55) / corners) * TAU;
+      const far = radius * (0.7 + next() * 0.45);
+      context.lineTo(cx + Math.cos(angle) * far, cy + Math.sin(angle) * far * 0.8);
+    }
+
+    context.closePath();
+    context.fill();
+  });
+}
+
+/** Lines of the same height, as on a map of mountains. The lines are remembered, because they take long to find. */
+const maps = new Map<string, Path2D>();
+
+function contours(context: Context, job: BackdropJob): void {
+  const key = [job.seed, job.from, job.to, job.height].join();
+  let path = maps.get(key);
+
+  if (!path) {
+    path = contourLines(job);
+
+    if (maps.size > 40) {
+      maps.clear();
+    }
+
+    maps.set(key, path);
+  }
+
+  context.lineWidth = 3;
+  context.lineCap = "round";
+  context.stroke(path);
+}
+
+function contourLines({ seed, from, to, height }: BackdropJob): Path2D {
+  const next = random(seed * 13 + 3);
+  const waves = Array.from({ length: 9 }, (_, i) => {
+    const angle = next() * TAU;
+    const length = 2300 / (1 + i * 0.55);
+
+    return {
+      x: (Math.cos(angle) / length) * TAU,
+      y: (Math.sin(angle) / length) * TAU,
+      phase: next() * TAU,
+      size: 1 / (1 + i * 0.5),
+    };
+  });
+  const land = (x: number, y: number) =>
+    waves.reduce(
+      (sum, wave) => sum + Math.sin(x * wave.x + y * wave.y + wave.phase) * wave.size,
+      0,
+    );
+  const path = new Path2D();
+  const step = 18;
+  const first = Math.floor(from / step) * step;
+  const columns = Math.ceil((to - first) / step) + 1;
+  const rows = Math.ceil(height / step) + 1;
+  const heights = Array.from({ length: columns * rows }, (_, i) =>
+    land(first + (i % columns) * step, Math.floor(i / columns) * step),
+  );
+
+  for (let row = 0; row < rows - 1; row++) {
+    for (let column = 0; column < columns - 1; column++) {
+      const at = row * columns + column;
+      const [x, y] = [first + column * step, row * step];
+      // The corners of this cell, clockwise from the upper left one.
+      const corners = [
+        [x, y, heights[at]!],
+        [x + step, y, heights[at + 1]!],
+        [x + step, y + step, heights[at + columns + 1]!],
+        [x, y + step, heights[at + columns]!],
+      ] as const;
+      const low = Math.min(...corners.map(([, , h]) => h));
+      const high = Math.max(...corners.map(([, , h]) => h));
+
+      for (let level = Math.ceil(low / 0.34) * 0.34; level < high; level += 0.34) {
+        let isLine = false;
+
+        for (const [i, [ax, ay, a]] of corners.entries()) {
+          const [bx, by, b] = corners[(i + 1) % 4]!;
+
+          if (a < level !== b < level) {
+            const t = (level - a) / (b - a);
+            path[isLine ? "lineTo" : "moveTo"](ax + (bx - ax) * t, ay + (by - ay) * t);
+            isLine = !isLine;
+          }
+        }
+      }
+    }
+  }
+
+  return path;
+}
+
+let creases: HTMLCanvasElement | undefined;
+
+/**
+ * Light and shadow on paper that was crumpled into a ball: hollows of three sizes. Where two of them meet, the light
+ * changes at once, which is a fold. The right edge fits to the left one.
+ */
+function creaseTile(): HTMLCanvasElement {
+  if (creases) {
+    return creases;
+  }
+
+  const [w, h] = [360, 320];
+  const next = random(12);
+  const layers = [
+    [9, 0.8],
+    [42, 0.75],
+    [110, 0.45],
+  ].map(([count, size]) => ({
+    depth: size! / Math.sqrt((w * h) / count!),
+    hollows: Array.from({ length: count! }, () => [next() * w, next() * h] as const),
+  }));
+  creases = document.createElement("canvas");
+  creases.width = w;
+  creases.height = h;
+  const context = creases.getContext("2d")!;
+  const image = context.createImageData(w, h);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const [u, v] = [(x / w) * TAU, (y / h) * TAU];
+      // Bends the folds a little.
+      const px = x + 5 * Math.sin(2 * v + u) + 3 * Math.sin(5 * v - 3 * u);
+      const py = y + 5 * Math.sin(2 * u - v) + 3 * Math.sin(4 * u + 3 * v);
+      let light = 0;
+
+      for (const { depth, hollows } of layers) {
+        let nearest = Infinity;
+        let lean = 0;
+
+        for (const [hx, hy] of hollows) {
+          let dx = px - hx;
+          let dy = py - hy;
+          dx -= Math.round(dx / w) * w;
+          dy -= Math.round(dy / h) * h;
+          const distance = dx * dx + dy * dy;
+
+          if (distance < nearest) {
+            nearest = distance;
+            lean = dx * 0.6 + dy * 0.8;
+          }
+        }
+
+        light += lean * depth;
+      }
+
+      const i = (y * w + x) * 4;
+      image.data.fill(light > 0 ? 255 : 0, i, i + 3);
+      image.data[i + 3] = Math.min(1, Math.abs(light)) * (light > 0 ? 62 : 36);
+    }
+  }
+
+  context.putImageData(image, 0, 0);
+
+  return creases;
+}
+
+function crumple(context: Context, job: BackdropJob): void {
+  const tile = creaseTile();
+  const [w, h] = [1620, 1440];
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+
+  for (let column = Math.floor(job.from / w); column * w < job.to; column++) {
+    for (let y = 0; y < job.height; y += h) {
+      context.drawImage(tile, column * w, y, w, h);
+    }
+  }
+}
+
+/** Threads that go over and under each other. */
+function linen(context: Context, job: BackdropJob): void {
+  const step = 9;
+
+  for (const isUp of [false, true]) {
+    const [start, end] = isUp ? [job.from, job.to] : [0, job.height];
+
+    for (let i = Math.floor(start / step); i * step < end; i++) {
+      const next = random(i * 37 + (isUp ? 11 : 5) + job.seed);
+      context.globalAlpha = 0.2 + next() * 0.55;
+      const width = 2 + next() * 3.5;
+      context.fillRect(
+        isUp ? i * step : job.from,
+        isUp ? 0 : i * step,
+        isUp ? width : job.to - job.from,
+        isUp ? job.height : width,
+      );
+    }
+  }
+
+  context.globalAlpha = 1;
+}
+
+/** Another paper on the lower part, with a torn white edge that goes on from slide to slide. */
+function torn(context: Context, job: BackdropJob): void {
+  const H = job.height;
+  const slow = wander(job.seed + 21, [
+    [1900, H * 0.02],
+    [830, H * 0.011],
+    [210, 5],
+    [67, 3],
+  ]);
+  const rough = (x: number, salt: number) => (random(x * 13 + salt)() - 0.5) * 7;
+  const start = Math.floor(job.from / 10) * 10 - 40;
+  const sheet = (dy: number, salt: number) => {
+    context.beginPath();
+    context.moveTo(start, H);
+
+    for (let x = start; x <= job.to + 40; x += 10) {
+      const edge = salt ? 11 * Math.sin(x / 47) + 7 * Math.sin(x / 19 + 2) : 0;
+      context.lineTo(x, H * 0.6 + slow(x) + dy + edge + rough(x, salt));
+    }
+
+    context.lineTo(job.to + 40, H);
+    context.closePath();
+    context.fill();
+  };
+  context.fillStyle = "rgb(0 0 0 / 0.045)";
+
+  for (const lift of [18, 11, 5]) {
+    sheet(-lift, 0);
+  }
+
+  context.fillStyle = "#ffffff";
+  sheet(0, 0);
+  context.fillStyle = job.palette.soft;
+  sheet(25, 1);
+}
+
+/** Large blocks of colour with quarter circles. No two slides look the same. */
+function blocks(context: Context, job: BackdropJob): void {
+  const size = 540;
+  const colors = [job.palette.soft, job.palette.soft, job.palette.accent];
+  cells(job, size, 9, (x, y, next) => {
+    const kind = Math.floor(next() * 5);
+    context.fillStyle = colors[Math.floor(next() * colors.length)]!;
+
+    if (kind === 0) {
+      context.fillRect(x, y, size, size);
+    } else if (kind < 4) {
+      const turn = Math.floor(next() * 4);
+      const corner = [
+        [x, y],
+        [x + size, y],
+        [x + size, y + size],
+        [x, y + size],
+      ][turn]!;
+      context.beginPath();
+      context.moveTo(corner[0]!, corner[1]!);
+      context.arc(corner[0]!, corner[1]!, size, (turn * TAU) / 4, ((turn + 1) * TAU) / 4);
+      context.fill();
+    }
+  });
+}
+
+/** Very large circles that lie across the folds. */
+function circles(context: Context, job: BackdropJob): void {
+  const next = random(job.seed * 3 + 17);
+
+  for (let i = -1; i * 780 < job.width + 780; i++) {
+    const radius = job.height * (0.17 + next() * 0.2);
+    const [x, y] = [i * 780 + next() * 360, job.height * (0.12 + next() * 0.76)];
+    const isRing = next() < 0.35;
+    context.beginPath();
+    context.arc(x, y, radius, 0, TAU);
+    context.fillStyle = i % 3 === 0 ? job.palette.accent : job.palette.soft;
+    context.strokeStyle = context.fillStyle;
+    context.lineWidth = 5;
+    context[isRing ? "stroke" : "fill"]();
+  }
+}
+
 export function drawBackdrop(context: Context, job: BackdropJob): void {
   const { kind, palette, from, to, height: H } = job;
   context.save();
@@ -292,6 +678,129 @@ export function drawBackdrop(context: Context, job: BackdropJob): void {
       break;
     case "blur":
       blur(context, job);
+      break;
+    case "flecks":
+      flecks(context, job);
+      break;
+    case "fibres":
+      fibres(context, job);
+      break;
+    case "linen":
+      linen(context, job);
+      break;
+    case "crumple":
+      crumple(context, job);
+      break;
+    case "torn":
+      torn(context, job);
+      break;
+    case "graph":
+      context.globalAlpha = 0.6;
+      lines(context, job, 27, true);
+      context.globalAlpha = 1;
+      lines(context, job, 135, true, 4);
+      break;
+    case "notebook":
+      lines(context, job, 67.5, false);
+      context.strokeStyle = palette.accent;
+      context.lineWidth = 3;
+      context.beginPath();
+
+      for (let x = Math.floor(from / WIDTH) * WIDTH + 130; x < to; x += WIDTH) {
+        context.moveTo(x, 0);
+        context.lineTo(x, H);
+        context.moveTo(x + 10, 0);
+        context.lineTo(x + 10, H);
+      }
+
+      context.stroke();
+      break;
+    case "crosses":
+      context.strokeStyle = palette.ink;
+      context.globalAlpha = 0.45;
+      context.lineWidth = 3;
+      context.beginPath();
+
+      for (let x = Math.floor(from / 135) * 135 + 67.5; x < to + 20; x += 135) {
+        for (let y = (H / 2) % 135; y < H; y += 135) {
+          context.moveTo(x - 13, y);
+          context.lineTo(x + 13, y);
+          context.moveTo(x, y - 13);
+          context.lineTo(x, y + 13);
+        }
+      }
+
+      context.stroke();
+      context.globalAlpha = 1;
+      break;
+    case "pinstripe":
+      for (let x = Math.floor(from / 36) * 36 + 16.5; x < to; x += 36) {
+        context.fillRect(x, 0, 3, H);
+      }
+
+      break;
+    case "contours":
+      contours(context, job);
+      break;
+    case "halftone": {
+      const size = wander(job.seed + 5, [
+        [2600, 0.12],
+        [1500, 0.07],
+      ]);
+      context.beginPath();
+
+      for (let column = Math.floor(from / 27) - 1; column * 27 < to + 27; column++) {
+        for (let y = column % 2 ? 0 : 27; y < H + 27; y += 54) {
+          const x = column * 27;
+          const radius = 25 * ((y / H - 0.42 + size(x)) * 1.5);
+
+          if (radius > 1.5) {
+            context.moveTo(x + radius, y);
+            context.arc(x, y, Math.min(radius, 40), 0, TAU);
+          }
+        }
+      }
+
+      context.fill();
+      break;
+    }
+    case "terrazzo":
+      terrazzo(context, job);
+      break;
+    case "gingham":
+      context.globalAlpha = 0.5;
+
+      for (let x = Math.floor(from / 108) * 108; x < to; x += 108) {
+        context.fillRect(x, 0, 54, H);
+      }
+
+      for (let y = ((H / 2) % 108) - 108; y < H; y += 108) {
+        context.fillRect(from, y, to - from, 54);
+      }
+
+      context.globalAlpha = 1;
+      break;
+    case "diagonal":
+      context.beginPath();
+
+      for (let x = Math.floor((from - H) / 120) * 120; x < to; x += 120) {
+        context.moveTo(x, H);
+        context.lineTo(x + H, 0);
+        context.lineTo(x + H + 60, 0);
+        context.lineTo(x + 60, H);
+        context.closePath();
+      }
+
+      context.fill();
+      break;
+    case "blocks":
+      blocks(context, job);
+      break;
+    case "circles":
+      circles(context, job);
+      break;
+    case "split":
+      context.fillRect(from, H / 2, to - from, H / 2);
       break;
   }
 

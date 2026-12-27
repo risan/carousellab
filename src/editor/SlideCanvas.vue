@@ -48,9 +48,11 @@ watch([version, isNear, () => props.width, () => props.slide], () => {
 
 onMounted(() => {
   // Slides that are far away are drawn when they come closer.
-  observer = new IntersectionObserver(([entry]) => (isNear.value = entry!.isIntersecting), {
-    rootMargin: "0px 60%",
-  });
+  observer = new IntersectionObserver(
+    // There can be several changes at once, and only the last one is still true.
+    (entries) => (isNear.value = entries.at(-1)!.isIntersecting),
+    { rootMargin: "0px 60%" },
+  );
   observer.observe(canvas.value!);
 });
 onBeforeUnmount(() => {

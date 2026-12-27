@@ -11,7 +11,7 @@ const isOpen = ref(false);
 const shown = computed(() =>
   isOpen.value ? all.value.map((film) => ({ ...film, mood: "" })) : FAVORITES,
 );
-const first = computed(() => doc.value!.photos[0]!);
+const first = computed(() => doc.value!.photos[0]);
 
 function choose(id: string): void {
   const value = doc.value!;
@@ -44,7 +44,8 @@ async function toggle(): Promise<void> {
       <Slider v-model="doc!.film.grain" label="Grain" :min="0" :max="200" />
     </div>
 
-    <div class="grid grid-cols-3 items-start gap-x-2.5 gap-y-3">
+    <p v-if="!first" class="rounded-xl bg-petal p-3 text-sm">Add photos to choose a film.</p>
+    <div v-else class="grid grid-cols-3 items-start gap-x-2.5 gap-y-3">
       <button
         type="button"
         class="choice text-left"

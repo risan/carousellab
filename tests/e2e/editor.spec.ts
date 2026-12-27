@@ -19,8 +19,9 @@ test("from sample photos to a finished carousel", async ({ page }) => {
   await page.getByRole("button", { name: "or try it with sample photos" }).click();
   await expect(page.getByTestId("stage").locator("canvas").nth(5)).toBeAttached();
   await page.getByRole("button", { name: "Preview" }).click();
-  await page.getByRole("button", { name: "Next slide" }).click();
-  await expect(page.getByRole("button", { name: "Previous slide" })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Next slide" }).click();
+  await expect(dialog.getByRole("button", { name: "Previous slide" })).toBeVisible();
   await page.getByRole("button", { name: "On your profile" }).click();
   await expect(page.getByText("Your profile shows the middle")).toBeVisible();
 });
@@ -54,6 +55,7 @@ test("saved slides have the right size and fit together at the folds", async ({ 
 test("a blurred background goes on over empty slides", async ({ page }) => {
   await start(page, PHOTOS.slice(0, 1), "gallery");
   await openTool(page, "Colour");
+  await page.getByRole("button", { name: "Background", exact: true }).click();
   await page.getByRole("button", { name: "Your photo" }).click();
   const shown = page.getByTestId("stage").locator("canvas");
   const count = await shown.count();
@@ -472,6 +474,7 @@ test("a project with a removed design opens as it was, and a shuffle gives it a 
   await page.reload();
   await open.click();
   await openTool(page, "Colour");
+  await page.getByRole("button", { name: "Background", exact: true }).click();
   const plain = page.getByRole("button", { name: "Plain", exact: true });
   await expect(plain).toHaveAttribute("aria-pressed", "false");
 

@@ -17,6 +17,7 @@ import { colorOf } from "../lib/render";
 import { layoutText } from "../lib/text";
 import type { Layer, PhotoLayer } from "../lib/types";
 import Icon from "./Icon.vue";
+import ObjectBar from "./ObjectBar.vue";
 import SlideCanvas from "./SlideCanvas.vue";
 import {
   addSlide,
@@ -36,11 +37,15 @@ const emit = defineEmits<{ editText: [] }>();
 /** While this is on, dragging moves the photo inside of its frame. */
 const adjusting = defineModel<boolean>("adjusting", { required: true });
 
+const root = useTemplateRef("root");
+const bar = useTemplateRef("bar");
 const scroller = useTemplateRef("scroller");
 const board = useTemplateRef("board");
 const writer = useTemplateRef("writer");
 const area = ref({ w: 800, h: 600 });
 const writing = ref(false);
+/** Something is being moved, resized or turned right now. */
+const isBusy = ref(false);
 const guides = shallowRef<{ x?: number; y?: number }>({});
 
 const height = computed(() => heightOf(doc.value!));
@@ -55,6 +60,8 @@ const slideWidth = computed(() => {
     : Math.max(80, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
 });
 const scale = computed(() => slideWidth.value / WIDTH);
+/** So much space next to the slides that also the first and the last one can be in the middle. */
+const side = computed(() => Math.max(20, Math.floor((area.value.w - slideWidth.value) / 2)));
 
 const box = computed<Rect | undefined>(() => {
   // The size of a text also depends on its font, which can arrive later.
@@ -104,6 +111,17 @@ function toBoard(event: { clientX: number; clientY: number }): { x: number; y: n
     x: (event.clientX - rect.left) / scale.value,
     y: (event.clientY - rect.top) / scale.value,
   };
+}
+
+/** What is under the pointer. Locked layers let it through. */
+function hitAt(event: { clientX: number; clientY: number }): Layer | undefined {
+  const { x, y } = toBoard(event);
+
+  return layerAt(
+    doc.value!.layers.filter(({ locked }) => !locked),
+    x,
+    y,
+  );
 }
 
 /** Puts the upper left corner of the box of a layer here. */
@@ -171,7 +189,7 @@ function snap(points: number[], lines: number[]): { by: number; line?: number } 
 /* Dragging */
 
 /** Runs until the pointer goes up. Every other pointer that comes down is ignored. */
-function follow(event: PointerEvent, move: (event: PointerEvent) => void, end?: () => void): void {
+function follow(event: PointerEvent, move: (event: PointerEvent) => void): void {
   event.preventDefault();
   const stop = (last: PointerEvent) => {
     if (last.pointerId !== event.pointerId) {
@@ -182,7 +200,7 @@ function follow(event: PointerEvent, move: (event: PointerEvent) => void, end?: 
     window.removeEventListener("pointerup", stop);
     window.removeEventListener("pointercancel", stop);
     guides.value = {};
-    end?.();
+    isBusy.value = false;
     commit();
   };
   const onMove = (next: PointerEvent) => {
@@ -216,6 +234,7 @@ function startMove(event: PointerEvent, layer: Layer): void {
     }
 
     moved = true;
+    isBusy.value = true;
 
     if (adjusting.value && layer.type === "photo") {
       pan(layer, now.x - before.x, now.y - before.y);
@@ -305,6 +324,7 @@ function startResize(event: PointerEvent, handle: Handle): void {
   };
   const lines = snapLines(layer);
   // A handle can stand away from its corner, and is not always held in its middle.
+  isBusy.value = true;
   const grab = toBoard(event);
   grab.x -= 2 * middle.x - fixed.x;
   grab.y -= 2 * middle.y - fixed.y;
@@ -367,6 +387,7 @@ function startTurn(event: PointerEvent): void {
     return (Math.atan2(point.y - y - h / 2, point.x - x - w / 2) * 180) / Math.PI;
   };
   const start = angleOf(event) - layer.rot;
+  isBusy.value = true;
 
   follow(event, (next) => {
     const angle = ((angleOf(next) - start + 540) % 360) - 180;
@@ -388,10 +409,13 @@ function onBoxDown(event: PointerEvent): void {
 
   const layer = selected.value!;
 
+  if (layer.locked) {
+    return;
+  }
+
   if (event.pointerType !== "touch") {
     // Something smaller can lie on top of the selected layer.
-    const point = toBoard(event);
-    const hit = layerAt(doc.value!.layers, point.x, point.y);
+    const hit = hitAt(event);
 
     if (hit && hit.id !== layer.id && !adjusting.value) {
       selectedId.value = hit.id;
@@ -407,6 +431,8 @@ function onBoxDown(event: PointerEvent): void {
 
   if (fingers.size === 1) {
     startMove(event, layer);
+    // The second finger could land on the bar.
+    isBusy.value = true;
   } else if (fingers.size === 2) {
     startPinch(layer);
   }
@@ -432,6 +458,7 @@ function onBoxDown(event: PointerEvent): void {
 
 function startPinch(layer: Layer): void {
   isPinching = true;
+  isBusy.value = true;
   const [a, b] = [...fingers.values()] as [PointerEvent, PointerEvent];
   const span = (one: PointerEvent, two: PointerEvent) => ({
     length: Math.hypot(two.clientX - one.clientX, two.clientY - one.clientY),
@@ -469,6 +496,7 @@ function startPinch(layer: Layer): void {
     place(layer, { x: from.x + (from.w - w) / 2, y: from.y + (from.h - h) / 2, w, h });
   };
   const stop = () => {
+    isBusy.value = false;
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", stop);
     window.removeEventListener("pointercancel", stop);
@@ -482,9 +510,11 @@ function startPinch(layer: Layer): void {
 /** Safari does not say in a click whether it came from a finger, so the event before it is asked. */
 let isTouch = false;
 
-function onAnyDown(event: PointerEvent): void {
+function noteTouch(event: PointerEvent): void {
   isTouch = event.pointerType === "touch";
+}
 
+function onAnyDown(event: PointerEvent): void {
   // The second finger often lands next to a small layer.
   if (isTouch && fingers.size === 1) {
     event.stopPropagation();
@@ -497,8 +527,7 @@ function onBoardDown(event: PointerEvent): void {
     return;
   }
 
-  const point = toBoard(event);
-  const hit = layerAt(doc.value!.layers, point.x, point.y);
+  const hit = hitAt(event);
   selectedId.value = hit?.id;
 
   if (hit) {
@@ -509,13 +538,12 @@ function onBoardDown(event: PointerEvent): void {
 /** With a finger, only a tap selects. A swipe scrolls. */
 function onBoardClick(event: MouseEvent): void {
   if (isTouch) {
-    const point = toBoard(event);
-    selectedId.value = layerAt(doc.value!.layers, point.x, point.y)?.id;
+    selectedId.value = hitAt(event)?.id;
   }
 }
 
 async function onDouble(): Promise<void> {
-  const layer = selected.value;
+  const layer = selected.value?.locked ? undefined : selected.value;
 
   if (layer?.type === "photo") {
     adjusting.value = !adjusting.value;
@@ -566,11 +594,82 @@ function onWheel(event: WheelEvent): void {
   }
 }
 
+/** Where the buttons go to, while the slides still move there. Without it, quick presses would be lost. */
+let aim: number | undefined;
+let aimTimer = 0;
+
+function goTo(slide: number, behavior: ScrollBehavior = "instant"): void {
+  scroller.value?.scrollTo({
+    left:
+      board.value!.offsetLeft + (slide + 0.5) * slideWidth.value - scroller.value.clientWidth / 2,
+    behavior,
+  });
+}
+
+/** Goes to the next slide, or back. */
+function step(by: number): void {
+  const { slides, rows } = doc.value!;
+
+  if (rows) {
+    return;
+  }
+
+  aim = Math.min(slides - 1, Math.max(0, (aim ?? middleSlide.value) + by));
+  clearTimeout(aimTimer);
+  aimTimer = window.setTimeout(() => (aim = undefined), 700);
+  const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  goTo(aim, isCalm ? "instant" : "smooth");
+}
+
+defineExpose({ step });
+
+/** Where the bar with the quick actions is, or nothing while it would be in the way. */
+const barPlace = ref<{ left: number; top: number; opensUp: boolean }>();
+const isBarShown = computed(() => Boolean(selected.value) && !isBusy.value && !writing.value);
+
+function placeBar(): void {
+  const chosen = board.value?.querySelector("[data-testid=selection]")?.getBoundingClientRect();
+
+  if (!isBarShown.value || !chosen || !bar.value) {
+    return;
+  }
+
+  const stage = root.value!.getBoundingClientRect();
+  const { offsetWidth: w, offsetHeight: h } = bar.value.$el as HTMLElement;
+  const [top, bottom] = [chosen.top - stage.top, chosen.bottom - stage.top];
+  const middle = (chosen.left + chosen.right) / 2 - stage.left;
+  // The handles stand a little outside of the box, and the one for turning is below it.
+  const above = top - h - 12 - away.value.y;
+  const below = bottom + 52 + away.value.y;
+  const lowest = stage.height - h - 8;
+  const isGone = chosen.right < stage.left || chosen.left > stage.right;
+  let place = { left: middle - w / 2, top: above };
+
+  if (above < 8 && below <= lowest) {
+    place.top = below;
+  } else if (above < 8) {
+    // No room next to a large layer, so it goes to the edge of the stage where it covers less of it.
+    const isLow = bottom - lowest < 8 + h - top;
+    // To the right of the handle for turning, when the stage is wide enough.
+    place = { left: isLow ? middle + 28 : place.left, top: isLow ? lowest : 8 };
+  }
+
+  barPlace.value = isGone
+    ? undefined
+    : {
+        left: Math.max(8, Math.min(stage.width - w - 8, place.left)),
+        top: place.top,
+        // Away from the layer, so people see the new colour on it. The choices are about 110 high.
+        opensUp: place.top >= 118,
+      };
+}
+
 function onScroll(): void {
   if (!scroller.value || !doc.value) {
     return;
   }
 
+  placeBar();
   const { scrollLeft, clientWidth } = scroller.value;
   const middle = scrollLeft + clientWidth / 2 - board.value!.offsetLeft;
   middleSlide.value = Math.min(
@@ -587,170 +686,238 @@ watch(
   () => doc.value?.id,
   () => scroller.value?.scrollTo({ left: 0 }),
 );
-// A new size of the slides moves another one into the middle, without a scroll event.
-watch([slideWidth, area, () => doc.value?.slides], () => nextTick(onScroll));
+// The same slide stays in the middle when the window or the slides get another size.
+watch([slideWidth, area], () =>
+  nextTick(() => {
+    if (doc.value && !doc.value.rows) {
+      goTo(middleSlide.value);
+    }
+
+    onScroll();
+  }),
+);
+watch(
+  () => doc.value?.slides,
+  () => nextTick(onScroll),
+);
+watch(
+  [box, isBarShown, adjusting, () => selected.value?.rot, () => selected.value?.locked],
+  placeBar,
+  {
+    flush: "post",
+  },
+);
 
 let sizes: ResizeObserver | undefined;
 onMounted(() => {
   sizes = new ResizeObserver(([entry]) => {
-    area.value = { w: entry!.contentRect.width, h: entry!.contentRect.height };
+    const { width: w, height: h } = entry!.contentRect;
+    // The slides change the scrollbars, and Safari does not allow that before the next picture.
+    requestAnimationFrame(() => (area.value = { w, h }));
   });
   sizes.observe(scroller.value!);
   scroller.value!.addEventListener("wheel", onWheel, { passive: false });
 });
-onBeforeUnmount(() => sizes?.disconnect());
+onBeforeUnmount(() => {
+  sizes?.disconnect();
+  clearTimeout(aimTimer);
+});
 </script>
 
 <template>
-  <div
-    ref="scroller"
-    class="relative flex overflow-auto bg-stage"
-    data-testid="stage"
-    @scroll.passive="onScroll"
-    @pointerdown.capture="onAnyDown"
-    @pointerdown.self="selectedId = undefined"
-  >
+  <div ref="root" class="relative overflow-hidden bg-stage" @pointerdown.capture="noteTouch">
     <div
-      class="m-auto"
-      :class="doc!.rows ? 'px-5' : 'px-[max(1.25rem,6vw)]'"
+      ref="scroller"
+      class="relative flex size-full overflow-auto"
+      data-testid="stage"
+      @scroll.passive="onScroll"
+      @pointerdown.capture="onAnyDown"
       @pointerdown.self="selectedId = undefined"
     >
       <div
-        ref="board"
-        class="relative mx-auto flex touch-pan-x shadow-[0_18px_50px_-18px_rgb(58_10_24/0.35)] select-none"
-        :style="{ width: `${slideWidth * doc!.slides}px`, height: `${height * scale}px` }"
-        @pointerdown="onBoardDown"
-        @click="onBoardClick"
-        @dblclick="onDouble"
+        class="m-auto"
+        :style="{ paddingInline: doc!.rows ? '1.25rem' : `${side}px` }"
+        @pointerdown.self="selectedId = undefined"
       >
-        <SlideCanvas
-          v-for="slide in doc!.slides"
-          :key="slide"
-          :slide="slide - 1"
-          :width="slideWidth"
-          :style="{ width: `${slideWidth}px`, height: `${height * scale}px` }"
-        />
-
-        <!-- Where Instagram cuts. White and black dashes show on every colour. -->
         <div
-          v-for="fold in doc!.slides - 1"
-          :key="`fold-${fold}`"
-          class="pointer-events-none absolute inset-y-0 w-px bg-[repeating-linear-gradient(#fff_0_5px,#0006_5px_10px)] opacity-70"
-          :style="{ left: `${fold * slideWidth}px` }"
-        />
-        <div
-          v-for="cut in (doc!.rows ?? 1) - 1"
-          :key="`cut-${cut}`"
-          class="pointer-events-none absolute inset-x-0 h-px bg-[repeating-linear-gradient(90deg,#fff_0_5px,#0006_5px_10px)] opacity-70"
-          :style="{ top: `${cut * TILE * scale}px` }"
-        />
-        <div
-          v-if="guides.x !== undefined"
-          class="pointer-events-none absolute inset-y-0 w-px bg-tomato"
-          :style="{ left: `${guides.x * scale}px` }"
-        />
-        <div
-          v-if="guides.y !== undefined"
-          class="pointer-events-none absolute inset-x-0 h-px bg-tomato"
-          :style="{ top: `${guides.y * scale}px` }"
-        />
-
-        <div
-          v-if="selected && box"
-          class="absolute touch-none ring-2 ring-tomato"
-          :class="adjusting ? 'cursor-grab ring-4' : 'cursor-move'"
-          data-testid="selection"
-          :style="boxStyle"
-          @pointerdown.stop="onBoxDown"
-          @click.stop
-          @dblclick.stop="onDouble"
+          ref="board"
+          class="relative mx-auto flex touch-pan-x shadow-[0_18px_50px_-18px_rgb(58_10_24/0.35)] select-none"
+          :style="{ width: `${slideWidth * doc!.slides}px`, height: `${height * scale}px` }"
+          @pointerdown="onBoardDown"
+          @click="onBoardClick"
+          @dblclick="onDouble"
         >
-          <textarea
-            v-if="writing && selected.type === 'text'"
-            ref="writer"
-            class="absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-transparent outline-none"
-            aria-label="Text"
-            :value="selected.text"
-            :style="{
-              font: cssFont(selected.font, layoutText(selected).size * scale),
-              lineHeight: selected.leading,
-              letterSpacing: `${selected.tracking}em`,
-              textAlign: selected.align,
-              textTransform: selected.caps ? 'uppercase' : 'none',
-              caretColor: colorOf(selected.color, doc!.palette),
-            }"
-            @input="onWrite"
-            @blur="endWriting"
-            @keydown.stop
-            @keydown.esc="endWriting"
-            @pointerdown.stop
+          <SlideCanvas
+            v-for="slide in doc!.slides"
+            :key="slide"
+            :slide="slide - 1"
+            :width="slideWidth"
+            :style="{ width: `${slideWidth}px`, height: `${height * scale}px` }"
           />
-          <template v-if="!adjusting && !writing">
-            <span
-              v-for="handle in handles"
-              :key="handle.id"
-              class="absolute grid size-7 -translate-1/2 place-items-center"
-              :data-handle="handle.id"
-              :style="{
-                left: `calc(${(handle.x + 1) * 50}% + ${handle.x * away.x}px)`,
-                top: `calc(${(handle.y + 1) * 50}% + ${handle.y * away.y}px)`,
-                cursor: handle.cursor,
-              }"
-              @pointerdown.stop="startResize($event, handle)"
-            >
-              <span
-                class="rounded-full border-2 border-tomato bg-white"
-                :class="handle.x && handle.y ? 'size-3.5' : handle.x ? 'h-4 w-2' : 'h-2 w-4'"
-              />
-            </span>
-            <span
-              class="absolute left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-white text-plum shadow-md"
-              data-handle="turn"
-              :style="{ bottom: `${-44 - away.y}px` }"
-              title="Turn"
-              @pointerdown.stop="startTurn"
-            >
-              <Icon name="turn" class="size-4" />
-            </span>
-          </template>
-        </div>
-      </div>
 
-      <p
-        v-if="doc!.rows"
-        class="grid h-11 place-items-end justify-center text-sm text-plum-soft short:invisible short:w-0"
-      >
-        {{ doc!.slides * doc!.rows }} posts. The lines show where they are cut.
-      </p>
-      <div v-else class="flex h-11 items-end" :style="{ width: `${slideWidth * doc!.slides}px` }">
-        <div
-          v-for="slide in doc!.slides"
-          :key="slide"
-          class="flex items-center justify-center gap-1 text-sm text-plum-soft"
-          :style="{ width: `${slideWidth}px` }"
+          <!-- Where Instagram cuts. White and black dashes show on every colour. -->
+          <div
+            v-for="fold in doc!.slides - 1"
+            :key="`fold-${fold}`"
+            class="pointer-events-none absolute inset-y-0 w-px bg-[repeating-linear-gradient(#fff_0_5px,#0006_5px_10px)] opacity-70"
+            :style="{ left: `${fold * slideWidth}px` }"
+          />
+          <div
+            v-for="cut in (doc!.rows ?? 1) - 1"
+            :key="`cut-${cut}`"
+            class="pointer-events-none absolute inset-x-0 h-px bg-[repeating-linear-gradient(90deg,#fff_0_5px,#0006_5px_10px)] opacity-70"
+            :style="{ top: `${cut * TILE * scale}px` }"
+          />
+          <div
+            v-if="guides.x !== undefined"
+            class="pointer-events-none absolute inset-y-0 w-px bg-tomato"
+            :style="{ left: `${guides.x * scale}px` }"
+          />
+          <div
+            v-if="guides.y !== undefined"
+            class="pointer-events-none absolute inset-x-0 h-px bg-tomato"
+            :style="{ top: `${guides.y * scale}px` }"
+          />
+
+          <div
+            v-if="selected && box"
+            class="absolute touch-none ring-2 ring-tomato"
+            :class="[adjusting ? 'cursor-grab ring-4' : !selected.locked && 'cursor-move']"
+            data-testid="selection"
+            :style="boxStyle"
+            @pointerdown.stop="onBoxDown"
+            @click.stop
+            @dblclick.stop="onDouble"
+          >
+            <textarea
+              v-if="writing && selected.type === 'text'"
+              ref="writer"
+              class="absolute inset-0 size-full resize-none overflow-hidden bg-transparent text-transparent outline-none"
+              aria-label="Text"
+              :value="selected.text"
+              :style="{
+                font: cssFont(selected.font, layoutText(selected).size * scale),
+                lineHeight: selected.leading,
+                letterSpacing: `${selected.tracking}em`,
+                textAlign: selected.align,
+                textTransform: selected.caps ? 'uppercase' : 'none',
+                caretColor: colorOf(selected.color, doc!.palette),
+              }"
+              @input="onWrite"
+              @blur="endWriting"
+              @keydown.stop
+              @keydown.esc="endWriting"
+              @pointerdown.stop
+            />
+            <template v-if="!adjusting && !writing && !selected.locked">
+              <span
+                v-for="handle in handles"
+                :key="handle.id"
+                class="absolute grid size-7 -translate-1/2 place-items-center"
+                :data-handle="handle.id"
+                :style="{
+                  left: `calc(${(handle.x + 1) * 50}% + ${handle.x * away.x}px)`,
+                  top: `calc(${(handle.y + 1) * 50}% + ${handle.y * away.y}px)`,
+                  cursor: handle.cursor,
+                }"
+                @pointerdown.stop="startResize($event, handle)"
+              >
+                <span
+                  class="rounded-full border-2 border-tomato bg-white"
+                  :class="handle.x && handle.y ? 'size-3.5' : handle.x ? 'h-4 w-2' : 'h-2 w-4'"
+                />
+              </span>
+              <span
+                class="absolute left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-white text-plum shadow-md"
+                data-handle="turn"
+                :style="{ bottom: `${-44 - away.y}px` }"
+                title="Turn"
+                @pointerdown.stop="startTurn"
+              >
+                <Icon name="turn" class="size-4" />
+              </span>
+            </template>
+          </div>
+        </div>
+
+        <p
+          v-if="doc!.rows"
+          class="grid h-11 place-items-end justify-center text-sm text-plum-soft short:invisible short:w-0"
         >
-          <span class="tabular-nums">{{ slide }}</span>
-          <button
-            type="button"
-            class="rounded-lg p-2 hover:bg-white hover:text-plum"
-            :aria-label="`Add an empty slide after slide ${slide}`"
-            title="Add an empty slide"
-            @click="addSlide(slide - 1)"
+          {{ doc!.slides * doc!.rows }} posts. The lines show where they are cut.
+        </p>
+        <div v-else class="flex h-11 items-end" :style="{ width: `${slideWidth * doc!.slides}px` }">
+          <div
+            v-for="slide in doc!.slides"
+            :key="slide"
+            class="flex items-center justify-center gap-1 text-sm text-plum-soft"
+            :style="{ width: `${slideWidth}px` }"
           >
-            <Icon name="add" class="size-4" />
-          </button>
-          <button
-            v-if="doc!.slides > 1"
-            type="button"
-            class="rounded-lg p-2 hover:bg-white hover:text-plum"
-            :aria-label="`Delete slide ${slide}`"
-            title="Delete this slide"
-            @click="removeSlide(slide - 1)"
-          >
-            <Icon name="trash" class="size-4" />
-          </button>
+            <span
+              class="tabular-nums"
+              :class="slide - 1 === middleSlide && 'font-bold text-plum'"
+              >{{ slide }}</span
+            >
+            <button
+              type="button"
+              class="rounded-lg p-2 hover:bg-white hover:text-plum"
+              :aria-label="`Add an empty slide after slide ${slide}`"
+              title="Add an empty slide"
+              @click="addSlide(slide - 1)"
+            >
+              <Icon name="add" class="size-4" />
+            </button>
+            <button
+              v-if="doc!.slides > 1"
+              type="button"
+              class="rounded-lg p-2 hover:bg-white hover:text-plum"
+              :aria-label="`Delete slide ${slide}`"
+              title="Delete this slide"
+              @click="removeSlide(slide - 1)"
+            >
+              <Icon name="trash" class="size-4" />
+            </button>
+          </div>
         </div>
       </div>
     </div>
+
+    <template v-if="!doc!.rows && doc!.slides > 1">
+      <button
+        type="button"
+        class="absolute top-1/2 left-2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white shadow-md transition-opacity hover:bg-petal disabled:pointer-events-none disabled:opacity-0 side:left-4 side:size-11"
+        aria-label="Previous slide"
+        title="Previous slide"
+        :disabled="middleSlide === 0"
+        @click="step(-1)"
+      >
+        <Icon name="left" />
+      </button>
+      <button
+        type="button"
+        class="absolute top-1/2 right-2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-white shadow-md transition-opacity hover:bg-petal disabled:pointer-events-none disabled:opacity-0 side:right-4 side:size-11"
+        aria-label="Next slide"
+        title="Next slide"
+        :disabled="middleSlide === doc!.slides - 1"
+        @click="step(1)"
+      >
+        <Icon name="right" />
+      </button>
+    </template>
+
+    <ObjectBar
+      v-if="selected && isBarShown"
+      ref="bar"
+      v-model:adjusting="adjusting"
+      class="absolute"
+      :class="!barPlace && 'invisible'"
+      :layer="selected"
+      :opens-up="barPlace?.opensUp ?? false"
+      :style="{
+        left: `${barPlace?.left ?? 0}px`,
+        top: `${barPlace?.top ?? 0}px`,
+      }"
+      @edit-text="onDouble"
+    />
   </div>
 </template>

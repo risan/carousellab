@@ -8,22 +8,19 @@ import type { FrameKind, PhotoLayer, TextLayer } from "../lib/types";
 import FrameThumb from "./FrameThumb.vue";
 import Icon from "./Icon.vue";
 import PaintPicker from "./PaintPicker.vue";
+import PhotoPicker from "./PhotoPicker.vue";
+import PlaceFields from "./PlaceFields.vue";
 import Slider from "./Slider.vue";
 import {
   commit,
-  copyLayer,
   doc,
   fillGrid,
   refocus,
-  removeLayer,
-  reorder,
   selected,
   selectedId,
   setTitle,
   spanSlides,
-  usePhoto,
 } from "./state";
-import Thumb from "./Thumb.vue";
 
 const adjusting = defineModel<boolean>("adjusting", { required: true });
 const field = useTemplateRef("field");
@@ -77,42 +74,6 @@ const ALIGN = [
   <div v-if="selected" class="grid gap-5">
     <div class="flex items-center gap-1">
       <h2 class="mr-auto text-base font-semibold">{{ name }}</h2>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Make a copy"
-        title="Make a copy"
-        @click="copyLayer"
-      >
-        <Icon name="copy" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Bring to the front"
-        title="Bring to the front"
-        @click="reorder('front')"
-      >
-        <Icon name="front" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Send to the back"
-        title="Send to the back"
-        @click="reorder('back')"
-      >
-        <Icon name="back" />
-      </button>
-      <button
-        type="button"
-        class="btn btn-bare px-2.5"
-        aria-label="Delete"
-        title="Delete"
-        @click="removeLayer()"
-      >
-        <Icon name="trash" />
-      </button>
       <button type="button" class="btn btn-soft px-3" @click="selectedId = undefined">Done</button>
     </div>
 
@@ -194,19 +155,7 @@ const ALIGN = [
 
       <div class="grid gap-2.5">
         <h3 class="heading">Photo</h3>
-        <div class="flex gap-2.5 overflow-x-auto p-1">
-          <button
-            v-for="id in doc!.photos"
-            :key="id"
-            type="button"
-            class="choice size-16 shrink-0"
-            :aria-pressed="photo.photo === id"
-            aria-label="Use this photo"
-            @click="usePhoto(photo, id)"
-          >
-            <Thumb :photo="id" class="size-full rounded-[0.6rem]" />
-          </button>
-        </div>
+        <PhotoPicker :layer="photo" />
       </div>
 
       <label class="grid gap-1.5">
@@ -309,5 +258,7 @@ const ALIGN = [
     </template>
 
     <PaintPicker v-else-if="mark" v-model="mark.color" />
+
+    <PlaceFields :layer="selected" />
   </div>
 </template>

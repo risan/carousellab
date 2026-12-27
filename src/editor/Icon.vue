@@ -1,4 +1,4 @@
-<script setup lang="ts">
+<script lang="ts">
 const PATHS = {
   design: "M4 5h7v14H4zM15 5h5v6h-5zM15 15h5v4h-5z",
   photos: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.5 9h.01",
@@ -25,9 +25,26 @@ const PATHS = {
   alignLeft: "M4 6h16M4 12h10M4 18h13",
   alignCenter: "M4 6h16M7 12h10M5.5 18h13",
   alignRight: "M4 6h16M10 12h10M7 18h13",
+  layers: "M12 4 3.5 8.5 12 13l8.5-4.5zM4 12.3l8 4.2 8-4.2M4 16l8 4.2 8-4.2",
+  lock: "M6.5 11h11v8.5h-11zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+  unlock: "M6.5 11h11v8.5h-11zM8.5 11V8a3.5 3.5 0 0 1 6.8-1.2",
+  up: "M6 14l6-6 6 6",
+  down: "M6 10l6 6 6-6",
+  edit: "M5 19l1-4L16.5 4.5l3 3L9 18zM14 7l3 3",
+  swap: "M4 6h12v9H4zM8 18h12V9.5M4 13l3.5-3 3 2.5 2-1.5 3.5 3",
+  toLeft: "M4 4v16M8 8h12v8H8z",
+  toMiddle: "M12 3v5M12 16v5M5 8h14v8H5z",
+  toRight: "M20 4v16M4 8h12v8H4z",
+  toTop: "M4 4h16M8 8h8v12H8z",
+  toCenter: "M3 12h5M16 12h5M8 5h8v14H8z",
+  toBottom: "M4 20h16M8 4h8v12H8z",
 } as const;
 
-defineProps<{ name: keyof typeof PATHS }>();
+export type IconName = keyof typeof PATHS;
+</script>
+
+<script setup lang="ts">
+defineProps<{ name: IconName }>();
 </script>
 
 <template>

@@ -3,7 +3,9 @@ import { toBlob } from "../lib/canvas";
 import { contrast } from "../lib/color";
 import { Darkroom } from "../lib/darkroom";
 import {
+  BLANK_SLIDES,
   DESIGNS,
+  blank,
   designOf,
   firstDesign,
   followPhoto,
@@ -16,7 +18,8 @@ import { focusOf } from "../lib/focus";
 import { loadFonts } from "../lib/fonts";
 import { COLUMNS, MAX_SLIDES, TILE, WIDTH, changeFormat, heightOf } from "../lib/formats";
 import { innerRect } from "../lib/frames";
-import type { Rect } from "../lib/geometry";
+import { boundsOf, type Rect } from "../lib/geometry";
+import { placesOf, type Layout } from "../lib/layouts";
 import { MARKS } from "../lib/marks";
 import { MONO, PALETTES } from "../lib/palettes";
 import { readPhoto, type Photo } from "../lib/photos";
@@ -366,7 +369,10 @@ export async function openProject(id: string): Promise<void> {
     const ids = new Set(stored.map(({ meta }) => meta.id));
 
     // The first version did not know grids, and could change one into a carousel without taking the rows away.
-    if (value.rows && !(gridOf(value.design) && value.slides === COLUMNS)) {
+    if (
+      value.rows &&
+      !((gridOf(value.design) || value.design === blank.id) && value.slides === COLUMNS)
+    ) {
       delete value.rows;
     }
 
@@ -501,10 +507,18 @@ export async function startProject(
   const isWanted = () => mine === session;
   const added = await read(await files, isWanted);
 
-  if (added.length === 0 || !isWanted()) {
-    return;
+  if (added.length > 0 && isWanted()) {
+    await begin(added, isGrid ? 3 : undefined, firstDesign(isGrid, added.length, design));
   }
+}
 
+/** Starts with empty slides, for people who want to place everything by hand. */
+export async function startBlank(isGrid: boolean): Promise<void> {
+  session++;
+  await begin([], isGrid ? 3 : undefined, blank.id);
+}
+
+async function begin(added: Photo[], rows: number | undefined, design: string): Promise<void> {
   const value: Doc = {
     version: 1,
     id: newId(),
@@ -513,6 +527,7 @@ export async function startProject(
     seed: 1,
     format: "portrait",
     slides: 1,
+    rows,
     palette: PALETTES.sky.colors,
     backdrop: "plain",
     film: { id: "", strength: 100, grain: 60 },
@@ -524,7 +539,7 @@ export async function startProject(
     updated: Date.now(),
   };
   openDoc(value, added);
-  report(applyDesign(doc.value!, firstDesign(isGrid, added.length, design)));
+  report(applyDesign(doc.value!, design));
   // The first layout is where undo ends.
   current = JSON.stringify(doc.value);
   await saveNow();
@@ -566,6 +581,14 @@ function layOut(value: Doc): number {
     value.film = { ...value.film, id: known.film };
   }
 
+  if (known === blank) {
+    value.layers = [];
+    value.slides = value.rows ? COLUMNS : BLANK_SLIDES;
+    value.touched = false;
+
+    return 0;
+  }
+
   const all = metas(value);
   const { rows, format, seed } = value;
   const words = { title: value.title, when: whenOf(all) };
@@ -584,7 +607,10 @@ function applyDesign(value: Doc, id: string): number {
   value.design = id;
   value.palette = { ...PALETTES[design.palette].colors };
   value.backdrop = design.backdrop;
-  value.rows = gridOf(id) && (value.rows ?? 3);
+
+  if (design !== blank) {
+    value.rows = gridOf(id) && (value.rows ?? 3);
+  }
 
   if (!value.ownTitle) {
     value.title = design.titles[value.seed % design.titles.length]!;
@@ -602,11 +628,12 @@ export function chooseDesign(id: string): void {
   report(left, wasTouched ? "The new design has replaced your changes." : "");
 }
 
-/** Another layout in the same design, with other colours. */
+/** Another layout in the same design, with other colours. What people placed by hand only gets other colours. */
 export function shuffle(): void {
   const value = doc.value!;
-  const wasTouched = value.touched;
   const design = designOf(value.design);
+  const isOwn = design === blank;
+  const wasTouched = value.touched && !isOwn;
   const fitting = MONO.includes(design.palette)
     ? MONO.map((id) => PALETTES[id])
     : Object.values(PALETTES);
@@ -616,7 +643,7 @@ export function shuffle(): void {
     value.title = design.titles[value.seed % design.titles.length]!;
   }
 
-  const left = layOut(value);
+  const left = isOwn ? 0 : layOut(value);
   const hasColoredWords = value.layers.some(
     (layer) => layer.type === "text" && layer.color === "accent",
   );
@@ -657,7 +684,14 @@ export function setPalette(palette: Palette): void {
 export function setKind(isGrid: boolean): void {
   const value = doc.value!;
 
-  if (isGrid !== Boolean(value.rows)) {
+  if (isGrid === Boolean(value.rows)) {
+    return;
+  }
+
+  if (value.design === blank.id) {
+    value.rows = isGrid ? 3 : undefined;
+    chooseDesign(blank.id);
+  } else {
     chooseDesign(firstDesign(isGrid, value.photos.length));
   }
 }
@@ -711,7 +745,19 @@ export async function addPhotos(files: File[]): Promise<void> {
     value.photos.push(photo.meta.id);
   }
 
-  if (value.touched && value.rows) {
+  if (value.design === blank.id) {
+    const waiting = added.map(({ meta }) => meta.id);
+
+    for (const layer of value.layers) {
+      if (layer.type === "photo" && !layer.photo && waiting.length > 0) {
+        putPhoto(layer, waiting.shift()!);
+      }
+    }
+
+    if (waiting.length > 0) {
+      say("New photos wait in Photos. Tap one there to put it on a slide.");
+    }
+  } else if (value.touched && value.rows) {
     say(
       "Your layout stays as it is. To use a new photo, select a frame and choose the photo there.",
     );
@@ -893,13 +939,15 @@ export function addMark(mark: MarkKind): void {
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
 }
 
-/** Adds a frame with a photo that has no place yet. Without one, the frame stays empty. */
-export function addFrame(): void {
+/** The photos that are in no frame. */
+const unused = (value: Doc): string[] =>
+  value.photos.filter(
+    (id) => !value.layers.some((layer) => layer.type === "photo" && layer.photo === id),
+  );
+
+/** Adds a frame with this photo, or with one that has no place yet. Without one, the frame stays empty. */
+export function addFrame(photo = unused(doc.value!)[0] ?? null): void {
   const value = doc.value!;
-  const photo =
-    value.photos.find(
-      (id) => !value.layers.some((layer) => layer.type === "photo" && layer.photo === id),
-    ) ?? null;
   const meta = photo ? photos.get(photo)?.meta : undefined;
   const shape = meta ? Math.min(1.5, Math.max(0.66, meta.w / meta.h)) : 0.8;
   const width = shape > 1 ? 800 : 620;
@@ -920,6 +968,100 @@ export function addFrame(): void {
   add(layer);
 }
 
+/** The slide in the middle of the screen, or the whole grid. */
+const middleArea = (value: Doc): Rect => ({
+  x: value.rows ? 0 : Math.min(middleSlide.value, value.slides - 1) * WIDTH,
+  y: 0,
+  w: value.rows ? COLUMNS * WIDTH : WIDTH,
+  h: heightOf(value),
+});
+
+/**
+ * Puts photos in the places of a layout. The ones that are on the slide already move there, then come photos without a
+ * place. What is left over leaves the slide, but stays in the project.
+ */
+export function useLayout(layout: Layout): void {
+  const value = doc.value!;
+  const area = middleArea(value);
+  const isIn = (layer: Layer) =>
+    middleOf(layer) >= area.x && middleOf(layer) < area.x + area.w && layer.w < area.w * 1.5;
+  const here = value.layers.filter(
+    (layer): layer is PhotoLayer => layer.type === "photo" && !layer.locked && isIn(layer),
+  );
+  const others = unused(value);
+  const frames = placesOf(layout, area).map((place, i): PhotoLayer => {
+    const layer: PhotoLayer = {
+      ...(here[i] ?? { id: newId(), type: "photo", photo: others.shift() ?? null }),
+      ...place,
+      rot: 0,
+      frame: "none",
+      fx: 0.5,
+      fy: 0.5,
+      zoom: 1,
+      shadow: false,
+    };
+    refocus(layer);
+
+    return layer;
+  });
+  const rest = value.layers.filter((layer) => !here.some(({ id }) => id === layer.id));
+  // New photos go behind the words of the slide.
+  const words = rest.findIndex((layer) => layer.type === "text" && isIn(layer));
+  const before = here[0] && value.layers[value.layers.indexOf(here[0]) - 1];
+  const at = here[0] ? (before ? rest.indexOf(before) + 1 : 0) : words < 0 ? rest.length : words;
+  value.layers = rest.toSpliced(at, 0, ...frames);
+  selectedId.value = undefined;
+  commit();
+}
+
+/** Moves a layer to an edge or the middle of its slide, or of the grid. */
+export function alignLayer(
+  layer: Layer,
+  side: "left" | "middle" | "right" | "top" | "center" | "bottom",
+) {
+  const value = doc.value!;
+  const bounds = boundsOf(layer);
+  const width = value.rows ? COLUMNS * WIDTH : WIDTH;
+  const slide = Math.min(value.slides - 1, Math.max(0, Math.floor(middleOf(layer) / WIDTH)));
+  const left = value.rows ? 0 : slide * WIDTH;
+  const [freeX, freeY] = [width - bounds.w, heightOf(value) - bounds.h];
+  const share = { left: 0, middle: 0.5, right: 1, top: 0, center: 0.5, bottom: 1 }[side];
+
+  if (side === "left" || side === "middle" || side === "right") {
+    layer.x += left + freeX * share - bounds.x;
+  } else {
+    layer.y += freeY * share - bounds.y;
+  }
+
+  commit();
+}
+
+/** The layers that can be seen on this slide, the highest one first. A grid shows all of them. */
+export function layersOn(slide: number): Layer[] {
+  const value = doc.value!;
+
+  return value.layers
+    .filter((layer) => {
+      const { x, w } = boundsOf(layer);
+
+      return value.rows || (x < (slide + 1) * WIDTH - 1 && x + w > slide * WIDTH + 1);
+    })
+    .toReversed();
+}
+
+/** Moves a layer in the pile to the other side of this one. */
+export function movePast(a: Layer, b: Layer): void {
+  const { layers } = doc.value!;
+  const [from, to] = [layers.indexOf(a), layers.indexOf(b)];
+  doc.value!.layers = layers.toSpliced(from, 1).toSpliced(to, 0, a);
+  commit();
+}
+
+export function toggleLock(layer: Layer): void {
+  layer.locked = !layer.locked;
+  commit();
+}
+
 export function removeLayer(id = selectedId.value): void {
   const value = doc.value!;
   value.layers = value.layers.filter((layer) => layer.id !== id);
@@ -934,6 +1076,7 @@ export function copyLayer(): void {
     add({
       ...(JSON.parse(JSON.stringify(layer)) as Layer),
       id: newId(),
+      locked: undefined,
       x: layer.x + 50,
       y: layer.y + 50,
     });

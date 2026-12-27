@@ -43,6 +43,35 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("selection")).toBeHidden();
   });
 
+  test("a slide is drawn when the browser reports two changes at once", async ({ page }) => {
+    await page.addInitScript(() => {
+      const Original = window.IntersectionObserver;
+      window.IntersectionObserver = class extends Original {
+        constructor(tell: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+          super(
+            (entries, observer) =>
+              tell(
+                [
+                  { ...entries[0]!, isIntersecting: false } as IntersectionObserverEntry,
+                  ...entries,
+                ],
+                observer,
+              ),
+            options,
+          );
+        }
+      };
+    });
+    await start(page);
+    const { deviceScaleFactor } = phone;
+    const canvas = page.getByTestId("stage").locator("canvas").first();
+    const { width } = (await canvas.boundingBox())!;
+    await expect(canvas).toHaveAttribute(
+      "width",
+      String(Math.round(width * Math.min(deviceScaleFactor, 2))),
+    );
+  });
+
   test("two fingers resize a photo, also when one is next to it", async ({ page }) => {
     await start(page, PHOTOS, "scrapbook");
     const slide = (await page.getByTestId("stage").locator("canvas").first().boundingBox())!;

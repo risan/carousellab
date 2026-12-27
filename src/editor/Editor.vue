@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from "vue";
-import { designOf } from "../lib/designs";
+import { blank, designOf } from "../lib/designs";
 import AddPanel from "./AddPanel.vue";
 import ColorPanel from "./ColorPanel.vue";
 import DesignPanel from "./DesignPanel.vue";
 import FilmPanel from "./FilmPanel.vue";
 import Icon from "./Icon.vue";
 import LayerPanel from "./LayerPanel.vue";
+import LayersPanel from "./LayersPanel.vue";
 import PhotosPanel from "./PhotosPanel.vue";
 import PreviewDialog from "./PreviewDialog.vue";
 import SaveDialog from "./SaveDialog.vue";
@@ -40,12 +41,15 @@ const TABS = [
   { id: "color", name: "Colour", panel: ColorPanel },
   { id: "film", name: "Film", panel: FilmPanel },
   { id: "add", name: "Add", panel: AddPanel },
+  { id: "layers", name: "Layers", panel: LayersPanel },
 ] as const;
-const tab = ref<(typeof TABS)[number]["id"]>("design");
+// Someone who starts from scratch has nothing to choose a design for.
+const tab = ref<(typeof TABS)[number]["id"]>(doc.value!.design === blank.id ? "add" : "design");
 const dialog = ref<"preview" | "save">();
 const adjusting = ref(false);
 const layerPanel = useTemplateRef("layerPanel");
 const sheet = useTemplateRef("sheet");
+const stage = useTemplateRef("stage");
 
 function openTab(id: typeof tab.value): void {
   tab.value = id;
@@ -83,7 +87,16 @@ function onKey(event: KeyboardEvent): void {
   } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "y") {
     event.preventDefault();
     redo();
-  } else if (!layer || target.matches("input[type=range]")) {
+  } else if (target.matches("input[type=range]")) {
+    return;
+  } else if (!layer) {
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      stage.value?.step(event.key === "ArrowLeft" ? -1 : 1);
+    }
+  } else if (event.key === "Escape") {
+    selectedId.value = undefined;
+  } else if (layer.locked) {
     return;
   } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "d") {
     event.preventDefault();
@@ -91,8 +104,6 @@ function onKey(event: KeyboardEvent): void {
   } else if (event.key === "Delete" || event.key === "Backspace") {
     event.preventDefault();
     removeLayer();
-  } else if (event.key === "Escape") {
-    selectedId.value = undefined;
   } else if (move) {
     event.preventDefault();
     changeBit("move", () => {
@@ -219,6 +230,7 @@ onBeforeUnmount(() => {
     </header>
 
     <Stage
+      ref="stage"
       v-model:adjusting="adjusting"
       class="side:col-start-3 side:row-start-2"
       @edit-text="editText"
@@ -237,14 +249,14 @@ onBeforeUnmount(() => {
     </section>
 
     <nav
-      class="grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] side:col-start-1 side:row-start-2 side:flex side:flex-col side:gap-1 side:overflow-y-auto side:border-t-0 side:border-r side:p-2 short:gap-0 short:p-1"
+      class="grid grid-cols-6 border-t border-line pb-[env(safe-area-inset-bottom)] side:col-start-1 side:row-start-2 side:flex side:flex-col side:gap-1 side:overflow-y-auto side:border-t-0 side:border-r side:p-2 short:gap-0 short:p-1"
       aria-label="Tools"
     >
       <button
         v-for="{ id, name } in TABS"
         :key="id"
         type="button"
-        class="grid justify-items-center gap-1 rounded-xl py-2 text-[0.8125rem] font-medium short:gap-0 short:py-1"
+        class="grid justify-items-center gap-1 rounded-xl py-2 text-[0.8125rem] font-medium short:gap-0 short:py-1 short:text-xs short:leading-none"
         :class="
           tab === id && !selected ? 'text-tomato side:bg-petal' : 'text-plum-soft hover:text-plum'
         "
