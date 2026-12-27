@@ -73,9 +73,9 @@ export async function clickSlide(page: Page, x: number, y: number): Promise<void
   await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
 }
 
-/** Makes the slides in the open dialog and reads them: their size, and the colours of their left and right edges. */
+/** Makes the slides in the open dialog and reads them: their size, and the colours of their edges. */
 export async function saveSlides(page: Page) {
-  await page.getByRole("button", { name: "Make the slides" }).click();
+  await page.getByRole("button", { name: /^Make the (slides|posts)$/ }).click();
   await expect(page.getByTestId("saved")).toBeVisible({ timeout: 45_000 });
 
   return page.getByTestId("saved").evaluate(async (element) => {
@@ -88,12 +88,15 @@ export async function saveSlides(page: Page) {
       canvas.height = picture.height;
       const context = canvas.getContext("2d")!;
       context.drawImage(picture, 0, 0);
-      const column = (x: number) =>
-        [...context.getImageData(x, 0, 1, canvas.height).data].filter((_, i) => i % 4 < 3);
+      const read = (x: number, y: number, w: number, h: number) =>
+        [...context.getImageData(x, y, w, h).data].filter((_, i) => i % 4 < 3);
       slides.push({
         size: `${canvas.width}x${canvas.height}`,
-        left: column(0),
-        right: column(canvas.width - 1),
+        name: link.download,
+        left: read(0, 0, 1, canvas.height),
+        right: read(canvas.width - 1, 0, 1, canvas.height),
+        top: read(0, 0, canvas.width, 1),
+        bottom: read(0, canvas.height - 1, canvas.width, 1),
       });
     }
 
@@ -105,12 +108,15 @@ export async function saveSlides(page: Page) {
 export function expectFolds(slides: { left: number[]; right: number[] }[]): void {
   for (const [i, { left }] of slides.entries()) {
     if (i > 0) {
-      const { right } = slides[i - 1]!;
-      const red = left.filter((_, at) => at % 3 === 0);
-      // Two edges of one plain colour would also be the same.
-      expect(Math.max(...red) - Math.min(...red), `edge ${i}`).toBeGreaterThan(10);
-      const difference = left.reduce((sum, v, at) => sum + Math.abs(v - right[at]!), 0);
-      expect(difference / left.length, `fold ${i}`).toBeLessThan(12);
+      expectSame(slides[i - 1]!.right, left, `fold ${i}`);
     }
   }
+}
+
+export function expectSame(a: number[], b: number[], name: string): void {
+  const red = a.filter((_, at) => at % 3 === 0);
+  // Two edges of one plain colour would also be the same.
+  expect(Math.max(...red) - Math.min(...red), name).toBeGreaterThan(10);
+  const difference = a.reduce((sum, v, at) => sum + Math.abs(v - b[at]!), 0);
+  expect(difference / a.length, name).toBeLessThan(12);
 }

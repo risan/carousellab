@@ -20,6 +20,10 @@ const SCENES = {
   tiles: "seed=1&photos=12&when=May+2026",
   stills: "seed=1&photos=7&when=May+2026",
   haze: "seed=1&photos=7&when=May+2026",
+  "grid-photo": "photos=1",
+  "grid-checkers": "photos=9&title=Lisbon+in+May&when=May+2026",
+  "grid-collage": "photos=9",
+  "grid-poster": "names=lighthouse&title=Go+outside&when=May+2026",
 };
 const FILMS = ["", "kodak_portra_400", "kodak_kodachrome_64", "cinestill_800t", "kodak_tri_x_400"];
 const asked = process.argv.slice(2);
@@ -36,24 +40,33 @@ async function work() {
   const page = await browser.newPage();
 
   for (let name = names.shift(); name; name = names.shift()) {
+    const isGrid = name.startsWith("grid-");
+    const scale = isGrid ? 0.2 : 0.42;
     await page.goto(
-      `${ADDRESS}/showcase?design=${name}&film=1&scale=0.42&slides=6&${SCENES[name]}`,
+      `${ADDRESS}/showcase?design=${name}&film=1&scale=${scale}&slides=6&${SCENES[name]}`,
     );
     await page.locator("body[data-ready]").waitFor({ timeout: 300_000 });
-    const { data, width } = await page.evaluate(() => {
-      const canvas = document.querySelector("canvas");
-      const context = canvas.getContext("2d");
-      const slide = 1080 * 0.42;
-      // Thin lines show where one slide ends.
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.fillStyle = "rgb(255 255 255 / 0.65)";
+    const { data, width } = await page.evaluate(
+      ({ scale, isGrid }) => {
+        const canvas = document.querySelector("canvas");
+        const context = canvas.getContext("2d");
+        const slide = 1080 * scale;
+        // Thin lines show where one slide ends.
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.fillStyle = isGrid ? "white" : "rgb(255 255 255 / 0.65)";
 
-      for (let x = slide; x < canvas.width - 2; x += slide) {
-        context.fillRect(Math.round(x), 0, 2, canvas.height);
-      }
+        for (let x = slide; x < canvas.width - 2; x += slide) {
+          context.fillRect(Math.round(x), 0, 2, canvas.height);
+        }
 
-      return { data: canvas.toDataURL("image/webp", 0.8).split(",")[1], width: canvas.width };
-    });
+        for (let y = 1440 * scale; isGrid && y < canvas.height - 2; y += 1440 * scale) {
+          context.fillRect(0, Math.round(y), canvas.width, 2);
+        }
+
+        return { data: canvas.toDataURL("image/webp", 0.8).split(",")[1], width: canvas.width };
+      },
+      { scale, isGrid },
+    );
     const file = Buffer.from(data, "base64");
     await writeFile(`public/designs/${name}.webp`, file);
     console.log(name, width, Math.round(file.length / 1024), "KB");

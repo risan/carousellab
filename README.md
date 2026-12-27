@@ -6,6 +6,7 @@ Turns photos into seamless carousels for Instagram, in the browser. A photo, a l
 slide to the next one.
 
 - 15 designs that lay out any number of photos by themselves, and find what matters in each photo.
+- 6 designs for the profile grid: one picture that is cut into 3, 6 or 9 posts, numbered in the order of posting.
 - Film looks from [Film Lab](https://github.com/risan/filmlab), 18 palettes and palettes made from the photos.
 - A free editor: move, resize and turn photos, words, tape and drawings.
 - Saves up to 20 slides as JPEG or PNG, in 4:5, 3:4, 1:1 and 9:16.
@@ -42,6 +43,10 @@ the slides always fit together.
 A design does not know the photos. It offers covers and spreads with frames, and the planner takes the ones that cut
 off the least of the next photos. To add a design, write covers and spreads like those in `src/lib/designs/quiet.ts`
 and add it to `src/lib/designs/index.ts`. The unit tests then try it with 1 to 40 photos in all four shapes.
+
+A profile grid is the same drawing with three slides and one to three rows (`rows` in `src/lib/types.ts`). Each tile is
+saved on its own, from the bottom right to the top left. Its designs are in `src/lib/designs/grids.ts`. They get the
+shapes of the photos and draw the frames themselves, or let `mosaic.ts` find a layout that crops little.
 
 Colours have roles (`paper`, `ink`, `accent`, `soft`), so a palette recolours everything.
 

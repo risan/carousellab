@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from "vue";
+import { gridOf } from "../lib/designs";
 import Editor from "./Editor.vue";
 import Start from "./Start.vue";
 import { doc, isUnsaved, refreshProjects, saveNow, toast, undo } from "./state";
 
-/** Links on the home page name a design to start with. */
-const design = new URLSearchParams(location.search).get("design") ?? undefined;
+/** Links on the home page name a design to start with, or ask for a grid. */
+const query = new URLSearchParams(location.search);
+const design = query.get("design") ?? undefined;
+const isGrid = query.has("grid") || Boolean(gridOf(design ?? ""));
 
 const onHide = () => {
   if (document.visibilityState === "hidden") {
@@ -31,7 +34,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Editor v-if="doc" />
-  <Start v-else :design="design" />
+  <Start v-else :design="design" :is-grid="isGrid" />
   <div
     v-if="toast"
     class="fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-2xl bg-plum px-4 py-3 text-sm text-white shadow-lg md:bottom-8"

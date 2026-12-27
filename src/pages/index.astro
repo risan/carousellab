@@ -1,16 +1,21 @@
 ---
 import Head from "../components/Head.astro";
 import Wordmark from "../editor/Wordmark.vue";
-import { DESIGNS } from "../lib/designs";
+import { DESIGNS, GRIDS } from "../lib/designs";
 
 const title = "Carousel Lab – free seamless carousel maker for Instagram";
 const description =
-  "Turn your photos into a seamless Instagram carousel in your browser. 15 finished designs, real film looks, no account, no watermark. Your photos stay on your device.";
+  "Turn your photos into a seamless Instagram carousel or a 3×3 profile grid in your browser. Finished designs, real film looks, no account, no watermark. Your photos stay on your device.";
 const questions = [
   {
     question: "What is a seamless carousel?",
     answer:
       "It is a post with many slides that looks like one long picture. A photo, a line or a background starts on one slide and goes on in the next one when you swipe.",
+  },
+  {
+    question: "How do I put one picture over my whole profile?",
+    answer:
+      "Choose Profile grid and add one photo or more. Carousel Lab cuts the picture into 3, 6 or 9 posts and numbers them. Post them one by one, from the bottom right to the top left, because Instagram shows the newest post first. A later post moves the picture by one place, so go on with three posts at a time.",
   },
   {
     question: "Is it really free?",
@@ -30,7 +35,7 @@ const questions = [
   {
     question: "Which sizes can I save?",
     answer:
-      "Portrait 4:5 (1080 × 1350), tall 3:4 (1080 × 1440), square (1080 × 1080) and story 9:16 (1080 × 1920). Every size can also be saved at double resolution for print.",
+      "Portrait 4:5 (1080 × 1350), tall 3:4 (1080 × 1440), square (1080 × 1080) and story 9:16 (1080 × 1920). The posts of a profile grid are 1080 × 1440, the shape that Instagram shows on a profile. Every size can also be saved at double resolution for print.",
   },
   {
     question: "How do I post the slides?",
@@ -43,6 +48,7 @@ const questions = [
       "Yes. It opens iPhone photos (HEIC) and the RAW files of most cameras, next to JPEG, PNG and WebP.",
   },
 ];
+const SHOWN_GRIDS = ["grid-photo", "grid-checkers", "grid-collage", "grid-poster"];
 const FILMS = ["No film", "Portra 400", "Kodachrome 64", "CineStill 800T", "Tri-X 400"];
 const data = [
   {
@@ -154,6 +160,39 @@ const data = [
                   />
                 </div>
               </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section
+        class="grid gap-10 bg-plum px-5 py-20 text-white sm:px-10 sm:py-28"
+        aria-labelledby="grids"
+      >
+        <div class="grid justify-items-start gap-5">
+          <h2 id="grids" class="font-wide text-4xl font-extrabold text-balance sm:text-6xl">
+            One picture over your whole profile
+          </h2>
+          <p class="max-w-xl text-lg text-pretty">
+            Carousel Lab cuts one photo or a collage into nine posts. Each post has a number, so you
+            know which one comes next.
+          </p>
+          <a href="/create?grid" class="btn btn-main h-14 px-7 text-lg">
+            Make a profile grid
+          </a>
+        </div>
+        <ul class="grid grid-cols-2 gap-x-4 gap-y-6 sm:gap-x-8 lg:grid-cols-4">
+          {GRIDS.filter(({ id }) => SHOWN_GRIDS.includes(id)).map(({ id, name }) => (
+            <li>
+              <img
+                src={`/designs/${id}.webp`}
+                width="648"
+                height="864"
+                alt=""
+                loading="lazy"
+                class="w-full"
+              />
+              <h3 class="pt-3 font-semibold">{name}</h3>
             </li>
           ))}
         </ul>

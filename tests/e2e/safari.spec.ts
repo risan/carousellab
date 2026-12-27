@@ -10,7 +10,7 @@ test("a carousel is made, saved and opened again", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   expect((await saveSlides(page))[0]!.size).toBe("1080x1350");
   await page.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: "Back to all carousels" }).click();
+  await page.getByRole("button", { name: "Back to all projects" }).click();
   await expect(page.getByRole("button", { name: /^Open / })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: /^Open / }).click();

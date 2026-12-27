@@ -181,13 +181,13 @@ test("a project is still there after a reload, until it is deleted", async ({ pa
   await withoutFilm(page);
   await openTool(page, "Design");
   await page.getByLabel("Title").fill("Summer in Porto");
-  await page.getByRole("button", { name: "Back to all carousels" }).click();
+  await page.getByRole("button", { name: "Back to all projects" }).click();
   await expect(page.getByRole("button", { name: "Open Summer in Porto" })).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Open Summer in Porto" }).click();
   await openTool(page, "Photos");
   await expect(page.getByRole("button", { name: "Photo 3: cups.jpg" })).toBeVisible();
-  await page.getByRole("button", { name: "Back to all carousels" }).click();
+  await page.getByRole("button", { name: "Back to all projects" }).click();
   await page.getByRole("button", { name: "Delete Summer in Porto" }).click();
   await page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(page.getByText("Summer in Porto")).toBeHidden();
@@ -222,7 +222,7 @@ test("two presses on Back during a slow save", async ({ page }) => {
   await start(page);
   await openTool(page, "Design");
   await page.getByLabel("Title").fill("Slow");
-  await page.getByRole("button", { name: "Back to all carousels" }).dblclick();
+  await page.getByRole("button", { name: "Back to all projects" }).dblclick();
   await page.getByRole("button", { name: "Open Slow" }).click();
   await expect(page.getByTestId("stage")).toBeVisible();
 });
@@ -260,7 +260,7 @@ test.describe("when the disk is full", () => {
     await start(page);
     await openTool(page, "Design");
     const title = page.getByLabel("Title");
-    const back = page.getByRole("button", { name: "Back to all carousels" });
+    const back = page.getByRole("button", { name: "Back to all projects" });
     await title.fill("Stored");
     await back.click();
     await page.getByRole("button", { name: "Open Stored" }).click();
@@ -359,12 +359,12 @@ test.describe("with two tabs", () => {
     await other.goto("/create");
     await other.getByRole("button", { name: "Open First" }).click();
     await other.getByLabel("Title").fill("Second");
-    await other.getByRole("button", { name: "Back to all carousels" }).click();
+    await other.getByRole("button", { name: "Back to all projects" }).click();
     await expect(other.getByRole("button", { name: "Open Second" })).toBeVisible();
 
     await page.getByLabel("Title").fill("Third");
     await expect(page.getByRole("alert")).toContainText("in another tab");
-    await page.getByRole("button", { name: "Back to all carousels" }).click();
+    await page.getByRole("button", { name: "Back to all projects" }).click();
     await expect(page.getByTestId("stage")).toBeVisible();
     await page.getByRole("button", { name: "Close without saving" }).click();
     await expect(page.getByRole("button", { name: "Open Second" })).toBeVisible();

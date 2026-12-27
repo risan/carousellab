@@ -1,7 +1,7 @@
 import { Zip, ZipPassThrough } from "fflate";
 import { toBlob } from "./canvas";
 import { PREVIEW, developPhoto } from "./darkroom";
-import { WIDTH, heightOf } from "./formats";
+import { WIDTH, partsOf, postHeightOf } from "./formats";
 import { innerRect } from "./frames";
 import { decode, type Photo } from "./photos";
 import { drawSteps, filmOf } from "./render";
@@ -32,7 +32,7 @@ export interface Slide {
   preview: Blob;
 }
 
-/** Draws all slides in full size, one after the other. Each photo is made right before it is drawn. */
+/** Draws all slides in full size, or all tiles of a grid, in the order of posting. Each photo is made right before it is drawn. */
 export async function exportSlides(
   doc: Doc,
   photos: ReadonlyMap<string, Photo>,
@@ -82,10 +82,10 @@ export async function exportSlides(
   const small = document.createElement("canvas");
 
   try {
-    for (let slide = 0; slide < doc.slides; slide++) {
+    for (const { slide, row } of partsOf(doc)) {
       // A new size also makes the canvas empty.
       canvas.width = WIDTH * scale;
-      canvas.height = heightOf(doc) * scale;
+      canvas.height = postHeightOf(doc) * scale;
       const context = canvas.getContext("2d", { alpha: false });
 
       if (!context) {
@@ -96,7 +96,7 @@ export async function exportSlides(
         context,
         doc,
         { get: (photo, film) => ready.get(`${photo}|${film}`), small: () => backdrop },
-        { from: slide, scale },
+        { from: slide, row, scale },
       );
 
       for (const layer of steps) {
@@ -119,7 +119,7 @@ export async function exportSlides(
         preview: await toBlob(small, "jpeg", 0.85),
       });
       signal.throwIfAborted();
-      onProgress(slide + 1);
+      onProgress(slides.length);
     }
   } finally {
     // Safari keeps the memory of a canvas for a long time, unless it has no size.
@@ -135,7 +135,7 @@ export async function exportSlides(
   return slides;
 }
 
-/** File names that sort in the order of the slides on every device. */
+/** File names that sort in the order of posting on every device. */
 export function nameFiles(title: string, slides: Blob[]): File[] {
   const base =
     title

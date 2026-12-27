@@ -13,6 +13,7 @@ import {
   commit,
   copyLayer,
   doc,
+  fillGrid,
   refocus,
   removeLayer,
   reorder,
@@ -60,6 +61,11 @@ function setFilm(layer: PhotoLayer, value: string): void {
   commit();
 }
 
+const FILLS = [
+  ["post", "1 post"],
+  ["row", "1 row"],
+  ["grid", "All posts"],
+] as const;
 const ALIGN = [
   ["left", "alignLeft"],
   ["center", "alignCenter"],
@@ -157,7 +163,21 @@ const ALIGN = [
         </label>
       </div>
 
-      <div class="grid gap-2.5">
+      <div v-if="doc!.rows" class="grid gap-2.5">
+        <h3 class="heading">Fill whole posts</h3>
+        <div class="grid grid-cols-3 gap-2">
+          <button
+            v-for="[part, label] in FILLS"
+            :key="part"
+            type="button"
+            class="btn btn-soft"
+            @click="fillGrid(photo, part)"
+          >
+            {{ label }}
+          </button>
+        </div>
+      </div>
+      <div v-else class="grid gap-2.5">
         <h3 class="heading">Fill whole slides</h3>
         <div class="grid grid-cols-3 gap-2">
           <button
@@ -266,7 +286,7 @@ const ALIGN = [
           v-model="text.size"
           label="Size"
           :min="20"
-          :max="600"
+          :max="doc!.rows ? 1600 : 600"
           @update:model-value="text.lines = 0"
         />
         <Slider

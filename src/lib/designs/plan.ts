@@ -1,12 +1,12 @@
-import { FORMATS, MAX_SLIDES } from "../formats";
+import { COLUMNS, FORMATS, MAX_SLIDES, TILE } from "../formats";
 import { random } from "../random";
 import type { FormatId, Layer, PhotoMeta } from "../types";
-import { Kit, type Design, type Spread, type Words } from "./kit";
+import { Kit, type Design, type GridDesign, type Spread, type Words } from "./kit";
 
 interface Plan {
   slides: number;
   layers: Layer[];
-  /** How many photos found a place. Instagram takes 20 slides, so very many photos do not fit. */
+  /** How many photos found a place. */
   used: number;
 }
 
@@ -18,6 +18,28 @@ interface PlanInput {
   seed: number;
   /** Goes on after these slides, without a cover. */
   after?: { slides: number; photos: number };
+}
+
+interface GridInput extends Pick<PlanInput, "photos" | "words" | "seed"> {
+  design: GridDesign;
+  rows: number;
+}
+
+/** Arranges the photos on one picture that covers rows of the profile grid. */
+export function planGrid({ design, photos, words, rows, seed }: GridInput): Plan {
+  const kit = new Kit(
+    rows * TILE,
+    { ...words, remarks: design.remarks },
+    { slides: 0, photos: 0 },
+    random(seed * 97 + 13),
+  );
+  design.draw(
+    kit,
+    photos.map(({ w, h }) => w / h),
+  );
+  const { order } = kit.match(photos);
+
+  return { slides: COLUMNS, layers: kit.layers(order), used: order.length };
 }
 
 /** For 0, 1, 2 … slides: how many photos can fill them exactly, or leave some of the slides out. */

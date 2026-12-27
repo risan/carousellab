@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { DESIGNS, followPhoto, plan, whenOf } from "../../src/lib/designs";
-import { FORMATS, MAX_SLIDES, WIDTH } from "../../src/lib/formats";
+import { DESIGNS, GRIDS, followPhoto, plan, planGrid, whenOf } from "../../src/lib/designs";
+import { COLUMNS, FORMATS, MAX_SLIDES, TILE, WIDTH } from "../../src/lib/formats";
 import { FAVORITES } from "../../src/lib/films";
 import { FONTS } from "../../src/lib/fonts";
 import type { FormatId } from "../../src/lib/types";
@@ -64,6 +64,63 @@ describe.each(DESIGNS)("$name", (design) => {
   test("uses a film that the list has", () => {
     expect(["", ...FAVORITES.map(({ id }) => id)]).toContain(design.film);
   });
+});
+
+describe.each(GRIDS)("grid: $name", (design) => {
+  test.each([1, 2, 3])("%i rows are filled by any number of photos", (rows) => {
+    for (let count = 0; count <= 40; count++) {
+      const photos = some(count);
+      const words = { title: "Lisbon", when: "May 2026" };
+      const { slides, layers, used } = planGrid({ design, photos, words, rows, seed: count });
+      const shown = layers.flatMap((layer) => (layer.type === "photo" ? [layer] : []));
+
+      expect(slides).toBe(COLUMNS);
+      expect(shown).toHaveLength(used);
+      expect(new Set(shown.map((layer) => layer.photo)).size).toBe(used);
+      expect(used).toBeGreaterThan(count ? 0 : -1);
+
+      for (const layer of shown) {
+        expect(Math.min(layer.w, layer.h)).toBeGreaterThan(100);
+        expect(Math.min(layer.x, layer.y)).toBeGreaterThanOrEqual(0);
+        expect(layer.x + layer.w).toBeLessThanOrEqual(COLUMNS * WIDTH + 0.01);
+        expect(layer.y + layer.h).toBeLessThanOrEqual(rows * TILE + 0.01);
+      }
+    }
+  });
+
+  test.each([1, 2, 3])("%i rows: long words do not run into each other", (rows) => {
+    const words = { title: "Holiday in Amsterdam", when: "January – December 2026" };
+    const { layers } = planGrid({ design, photos: some(5), words, rows, seed: 1 });
+    // The most space that each text can take.
+    const boxes = layers.flatMap((layer) => {
+      if (layer.type !== "text") {
+        return [];
+      }
+
+      expect(layer.lines).toBeGreaterThan(0);
+      const h = layer.lines * layer.size * layer.leading;
+
+      return [{ ...layer, y: layer.anchor === "bottom" ? layer.y - h : layer.y, h }];
+    });
+
+    for (const [i, a] of boxes.entries()) {
+      expect(a.y + a.h).toBeLessThanOrEqual(rows * TILE);
+
+      for (const b of boxes.slice(i + 1)) {
+        const isApart =
+          a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        expect(isApart, `${a.text} and ${b.text}`).toBe(true);
+      }
+    }
+  });
+});
+
+test("a collage has a place for each of 24 photos", () => {
+  const [design, words] = [GRIDS.find(({ id }) => id === "grid-collage")!, { title: "", when: "" }];
+
+  for (const count of [2, 9, 24]) {
+    expect(planGrid({ design, photos: some(count), words, rows: 3, seed: 1 }).used).toBe(count);
+  }
 });
 
 test("too many photos fill 20 slides and leave the rest out", () => {
