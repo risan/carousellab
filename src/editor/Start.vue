@@ -14,12 +14,7 @@ const isLoading = ref(false);
 const asked = ref<string>();
 const covers = shallowRef(new Map<string, string>());
 
-/** The design of the link counts only for what it was made for. */
-const start = (files: File[] | Promise<File[]>) =>
-  startProject(files, {
-    design: isGrid.value === props.isGrid ? props.design : undefined,
-    isGrid: isGrid.value,
-  });
+const start = (files: File[] | Promise<File[]>) => startProject(files, isGrid.value, props.design);
 
 function drop(event: DragEvent): void {
   isOver.value = false;

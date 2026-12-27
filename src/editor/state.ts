@@ -363,6 +363,12 @@ export async function openProject(id: string): Promise<void> {
     const { project, photos: stored } = found;
     const value = project.doc;
     const ids = new Set(stored.map(({ meta }) => meta.id));
+
+    // The first version did not know grids, and could change one into a carousel without taking the rows away.
+    if (value.rows && !(gridOf(value.design) && value.slides === COLUMNS)) {
+      delete value.rows;
+    }
+
     openDoc(value, stored, project.stamp);
 
     if (value.photos.some((photo) => !ids.has(photo))) {
@@ -487,7 +493,8 @@ async function readAll(files: File[], isWanted: () => boolean): Promise<Photo[]>
 
 export async function startProject(
   files: File[] | Promise<File[]>,
-  { design, isGrid = false }: { design?: string; isGrid?: boolean } = {},
+  isGrid: boolean,
+  design?: string,
 ): Promise<void> {
   const mine = ++session;
   const isWanted = () => mine === session;
@@ -516,7 +523,7 @@ export async function startProject(
     updated: Date.now(),
   };
   openDoc(value, added);
-  applyDesign(doc.value!, design ?? firstDesign(isGrid, added.length));
+  report(applyDesign(doc.value!, firstDesign(isGrid, added.length, design)));
   // The first layout is where undo ends.
   current = JSON.stringify(doc.value);
   await saveNow();
@@ -528,33 +535,38 @@ export async function startProject(
 
 const metas = (value: Doc): PhotoMeta[] => value.photos.flatMap((id) => photos.get(id)?.meta ?? []);
 
-function reportLeft(value: Doc, count: number): void {
-  if (count > 0) {
-    const reason = value.rows
-      ? "This design shows fewer photos"
-      : `Instagram takes ${MAX_SLIDES} slides`;
-    say(`${reason}, so ${count} ${count === 1 ? "photo has" : "photos have"} no place.`);
+/** Says what the new layout has replaced, and how many photos it has no place for. */
+function report(left: number, replaced = ""): void {
+  const reason = doc.value!.rows
+    ? "This design shows fewer photos"
+    : `Instagram takes ${MAX_SLIDES} slides`;
+  const missing = left
+    ? `${reason}, so ${left} ${left === 1 ? "photo has" : "photos have"} no place.`
+    : "";
+
+  if (replaced || missing) {
+    say(`${replaced} ${missing}`.trim(), replaced !== "");
   }
 }
 
 const carouselOf = (id: string) => DESIGNS.find((design) => design.id === id) ?? DESIGNS[0]!;
 
-/** Lays out all photos again. */
-function layOut(value: Doc): void {
+/** Lays out all photos again. Returns how many have no place. */
+function layOut(value: Doc): number {
   const all = metas(value);
-  const grid = gridOf(value.design);
-  const { format, seed } = value;
+  const { rows, format, seed } = value;
   const words = { title: value.title, when: whenOf(all) };
-  const result = grid
-    ? planGrid({ design: grid, photos: all, words, rows: value.rows!, seed })
+  const result = rows
+    ? planGrid({ design: gridOf(value.design)!, photos: all, words, rows, seed })
     : plan({ design: carouselOf(value.design), photos: all, words, format, seed });
   value.layers = result.layers;
   value.slides = result.slides;
   value.touched = false;
-  reportLeft(value, all.length - result.used);
+
+  return all.length - result.used;
 }
 
-function applyDesign(value: Doc, id: string): void {
+function applyDesign(value: Doc, id: string): number {
   const design = designOf(id);
   value.design = id;
   value.palette = { ...PALETTES[design.palette].colors };
@@ -569,19 +581,16 @@ function applyDesign(value: Doc, id: string): void {
     value.film = { ...value.film, id: design.film };
   }
 
-  layOut(value);
+  return layOut(value);
 }
 
 export function chooseDesign(id: string): void {
   const value = doc.value!;
   const wasTouched = value.touched;
-  applyDesign(value, id);
+  const left = applyDesign(value, id);
   selectedId.value = undefined;
   commit(false);
-
-  if (wasTouched) {
-    say("The new design has replaced your changes.", true);
-  }
+  report(left, wasTouched ? "The new design has replaced your changes." : "");
 }
 
 /** Another layout in the same design, with other colours. */
@@ -598,7 +607,7 @@ export function shuffle(): void {
     value.title = design.titles[value.seed % design.titles.length]!;
   }
 
-  layOut(value);
+  const left = layOut(value);
   // Every third time it goes back to the colours that the design was made for.
   value.palette = {
     ...(value.seed % 3 === 1
@@ -607,10 +616,7 @@ export function shuffle(): void {
   };
   selectedId.value = undefined;
   commit(false);
-
-  if (wasTouched) {
-    say("The new layout has replaced your changes.", true);
-  }
+  report(left, wasTouched ? "The new layout has replaced your changes." : "");
 }
 
 export function setTitle(title: string): void {
@@ -649,13 +655,10 @@ export function setRows(rows: number): void {
   const wasTouched = value.touched;
   value.rows = rows;
   // Frames for three rows would be stretched too much in one.
-  layOut(value);
+  const left = layOut(value);
   selectedId.value = undefined;
   commit(false);
-
-  if (wasTouched) {
-    say("The new layout has replaced your changes.", true);
-  }
+  report(left, wasTouched ? "The new layout has replaced your changes." : "");
 }
 
 export function setFormat(format: FormatId): void {
@@ -665,7 +668,7 @@ export function setFormat(format: FormatId): void {
     changeFormat(value, format);
   } else {
     value.format = format;
-    layOut(value);
+    report(layOut(value));
   }
 
   commit(false);
@@ -706,9 +709,9 @@ export async function addPhotos(files: File[]): Promise<void> {
     });
     value.layers.push(...result.layers);
     value.slides = result.slides;
-    reportLeft(value, added.length - result.used);
+    report(added.length - result.used);
   } else {
-    layOut(value);
+    report(layOut(value));
   }
 
   commit(false);
@@ -725,7 +728,7 @@ export function removePhoto(id: string): void {
       }
     }
   } else {
-    layOut(value);
+    report(layOut(value));
   }
 
   commit(false);
@@ -821,12 +824,15 @@ function add(layer: Layer): void {
   commit();
 }
 
-/** A grid is seen as a whole, so new things have to be larger to look the same. */
-const enlarge = () => (doc.value!.rows ? 2 : 1);
+/** A grid is seen as a whole, so new things have to be larger to look the same, but they still have to fit. */
+const enlarge = (w: number, h: number) =>
+  doc.value!.rows ? Math.min(2, (COLUMNS * WIDTH * 0.9) / w, (heightOf(doc.value!) * 0.9) / h) : 1;
 
 const center = (w: number, h: number) => ({
   id: newId(),
-  x: Math.min(middleSlide.value, doc.value!.slides - 1) * WIDTH + (WIDTH - w) / 2,
+  x:
+    (doc.value!.rows ? 1 : Math.min(middleSlide.value, doc.value!.slides - 1)) * WIDTH +
+    (WIDTH - w) / 2,
   y: (heightOf(doc.value!) - h) / 2,
   w,
   rot: 0,
@@ -836,10 +842,11 @@ export function addText({
   size = 60,
   ...options
 }: Partial<TextLayer> & { font: string; text: string }): void {
+  const larger = enlarge(860, size);
   add({
-    ...center(860 * enlarge(), size * enlarge()),
+    ...center(860 * larger, size * larger),
     type: "text",
-    size: size * enlarge(),
+    size: size * larger,
     color: "ink",
     align: "center",
     leading: 1.15,
@@ -852,7 +859,8 @@ export function addText({
 }
 
 export function addMark(mark: MarkKind): void {
-  const [w, h] = MARKS[mark].size.map((side) => side * enlarge()) as [number, number];
+  const larger = enlarge(...MARKS[mark].size);
+  const [w, h] = [MARKS[mark].size[0] * larger, MARKS[mark].size[1] * larger];
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
 }
 
@@ -865,7 +873,8 @@ export function addFrame(): void {
     ) ?? null;
   const meta = photo ? photos.get(photo)?.meta : undefined;
   const shape = meta ? Math.min(1.5, Math.max(0.66, meta.w / meta.h)) : 0.8;
-  const w = (shape > 1 ? 800 : 620) * enlarge();
+  const width = shape > 1 ? 800 : 620;
+  const w = width * enlarge(width, width / shape);
   const frame: FrameKind = designOf(value.design).frame;
   const layer: PhotoLayer = {
     ...center(w, w / shape),

@@ -20,9 +20,9 @@ export function taped(
   k.mark(
     "tape",
     x + w / 2 + Math.sin(angle) * (h / 2) - tape / 2,
-    y + h / 2 - Math.cos(angle) * (h / 2) - tape * 0.16,
+    y + h / 2 - Math.cos(angle) * (h / 2) - (tape * 30) / 190,
     tape,
-    tape * 0.3,
+    (tape * 58) / 190,
     {
       rot: rot + tilt(k, 5),
     },

@@ -6,6 +6,7 @@ import { COLUMNS, WIDTH, heightOf } from "../lib/formats";
 import { loadFonts } from "../lib/fonts";
 import { PALETTES } from "../lib/palettes";
 import { drawPart } from "../lib/render";
+import { forgetLayouts } from "../lib/text";
 import type { Doc } from "../lib/types";
 import { darkroom, doc, photos, version } from "./state";
 
@@ -30,7 +31,10 @@ function layOut(value: Doc): Doc {
       ? planGrid({ design, photos: some, words, rows, seed })
       : plan({ design, photos: some, words, format, seed });
   const texts = result.layers.filter((layer) => layer.type === "text");
-  void loadFonts(texts).then(draw);
+  void loadFonts(texts).then(() => {
+    forgetLayouts();
+    draw();
+  });
 
   return {
     ...value,

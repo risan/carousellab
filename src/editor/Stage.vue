@@ -51,7 +51,7 @@ const slideWidth = computed(() => {
 
   // A grid is one picture, so all of it is on the screen.
   return rows
-    ? Math.max(40, Math.floor(Math.min(byHeight, (area.value.w * 0.88) / slides)))
+    ? Math.max(20, Math.floor(Math.min(byHeight, (area.value.w - 40) / slides)))
     : Math.max(80, Math.floor(Math.min(byHeight, area.value.w * 0.88)));
 });
 const scale = computed(() => slideWidth.value / WIDTH);
@@ -89,6 +89,13 @@ type Handle = (typeof HANDLES)[number];
 const handles = computed(() =>
   selected.value?.type === "text" ? HANDLES.filter(({ y, x }) => x !== 0 || y === 0) : HANDLES,
 );
+
+/** How far the handles stand away from the box. They would cover a small one, and it could not be moved any more. */
+const away = computed(() => {
+  const outside = (size: number) => Math.min(14, Math.max(0, 28 - (size * scale.value) / 2));
+
+  return { x: outside(box.value!.w), y: outside(box.value!.h) };
+});
 
 function toBoard(event: { clientX: number; clientY: number }): { x: number; y: number } {
   const rect = board.value!.getBoundingClientRect();
@@ -297,9 +304,15 @@ function startResize(event: PointerEvent, handle: Handle): void {
     y: middle.y - (handle.x * from.w * sin + handle.y * from.h * cos) / 2,
   };
   const lines = snapLines(layer);
+  // A handle can stand away from its corner, and is not always held in its middle.
+  const grab = toBoard(event);
+  grab.x -= 2 * middle.x - fixed.x;
+  grab.y -= 2 * middle.y - fixed.y;
 
   follow(event, (next) => {
     const point = toBoard(next);
+    point.x -= grab.x;
+    point.y -= grab.y;
 
     if (layer.rot === 0 && !next.altKey) {
       const across = handle.x ? snap([point.x], lines.x) : { by: 0 };
@@ -597,7 +610,11 @@ onBeforeUnmount(() => sizes?.disconnect());
     @pointerdown.capture="onAnyDown"
     @pointerdown.self="selectedId = undefined"
   >
-    <div class="m-auto px-[max(1.25rem,6vw)]" @pointerdown.self="selectedId = undefined">
+    <div
+      class="m-auto"
+      :class="doc!.rows ? 'px-5' : 'px-[max(1.25rem,6vw)]'"
+      @pointerdown.self="selectedId = undefined"
+    >
       <div
         ref="board"
         class="relative mx-auto flex touch-pan-x shadow-[0_18px_50px_-18px_rgb(58_10_24/0.35)] select-none"
@@ -675,8 +692,8 @@ onBeforeUnmount(() => sizes?.disconnect());
               class="absolute grid size-7 -translate-1/2 place-items-center"
               :data-handle="handle.id"
               :style="{
-                left: `${(handle.x + 1) * 50}%`,
-                top: `${(handle.y + 1) * 50}%`,
+                left: `calc(${(handle.x + 1) * 50}% + ${handle.x * away.x}px)`,
+                top: `calc(${(handle.y + 1) * 50}% + ${handle.y * away.y}px)`,
                 cursor: handle.cursor,
               }"
               @pointerdown.stop="startResize($event, handle)"
@@ -687,8 +704,9 @@ onBeforeUnmount(() => sizes?.disconnect());
               />
             </span>
             <span
-              class="absolute -bottom-11 left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-white text-plum shadow-md"
+              class="absolute left-1/2 grid size-8 -translate-x-1/2 cursor-grab place-items-center rounded-full bg-white text-plum shadow-md"
               data-handle="turn"
+              :style="{ bottom: `${-44 - away.y}px` }"
               title="Turn"
               @pointerdown.stop="startTurn"
             >
@@ -698,7 +716,10 @@ onBeforeUnmount(() => sizes?.disconnect());
         </div>
       </div>
 
-      <p v-if="doc!.rows" class="grid h-11 place-items-end justify-center text-sm text-plum-soft">
+      <p
+        v-if="doc!.rows"
+        class="grid h-11 place-items-end justify-center text-sm text-plum-soft short:invisible short:w-0"
+      >
         {{ doc!.slides * doc!.rows }} posts. The lines show where they are cut.
       </p>
       <div v-else class="flex h-11 items-end" :style="{ width: `${slideWidth * doc!.slides}px` }">

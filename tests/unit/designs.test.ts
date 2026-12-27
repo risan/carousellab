@@ -87,6 +87,32 @@ describe.each(GRIDS)("grid: $name", (design) => {
       }
     }
   });
+
+  test.each([1, 2, 3])("%i rows: long words do not run into each other", (rows) => {
+    const words = { title: "Holiday in Amsterdam", when: "January – December 2026" };
+    const { layers } = planGrid({ design, photos: some(5), words, rows, seed: 1 });
+    // The most space that each text can take.
+    const boxes = layers.flatMap((layer) => {
+      if (layer.type !== "text") {
+        return [];
+      }
+
+      expect(layer.lines).toBeGreaterThan(0);
+      const h = layer.lines * layer.size * layer.leading;
+
+      return [{ ...layer, y: layer.anchor === "bottom" ? layer.y - h : layer.y, h }];
+    });
+
+    for (const [i, a] of boxes.entries()) {
+      expect(a.y + a.h).toBeLessThanOrEqual(rows * TILE);
+
+      for (const b of boxes.slice(i + 1)) {
+        const isApart =
+          a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+        expect(isApart, `${a.text} and ${b.text}`).toBe(true);
+      }
+    }
+  });
 });
 
 test("a collage has a place for each of 24 photos", () => {

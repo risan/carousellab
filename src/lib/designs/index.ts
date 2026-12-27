@@ -31,9 +31,13 @@ export const GRIDS: GridDesign[] = [whole, collage, checkers, pinned, poster, wa
 export const gridOf = (id: string): GridDesign | undefined =>
   GRIDS.find((design) => design.id === id);
 
-/** What people see first, for this number of photos. */
-export const firstDesign = (isGrid: boolean, photos: number): string =>
-  (isGrid ? (photos === 1 ? whole : collage) : DESIGNS[0]!).id;
+/** What people see first, for this number of photos. A link can ask for a design, but only for one of the same kind. */
+export const firstDesign = (isGrid: boolean, photos: number, asked?: string): string => {
+  const own = isGrid ? GRIDS : DESIGNS;
+  const usual = isGrid ? (photos === 1 ? whole : collage) : DESIGNS[0]!;
+
+  return (own.find(({ id }) => id === asked) ?? usual).id;
+};
 
 export const designOf = (id: string): Look =>
   [...DESIGNS, ...GRIDS].find((design) => design.id === id) ?? DESIGNS[0]!;

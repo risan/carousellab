@@ -103,10 +103,14 @@ test("a grid is posted from its last tile to its first, a carousel from its firs
     { slide: 1, row: 0 },
   ]);
   expect(partsOf({ slides: 3, rows: 1 }).map(({ slide }) => slide)).toEqual([2, 1, 0]);
-  const parts = partsOf({ slides: 3, rows: 3 });
-  expect(parts).toHaveLength(9);
-  expect(parts[0]).toEqual({ slide: 2, row: 2 });
-  expect(parts[8]).toEqual({ slide: 0, row: 0 });
+  expect(partsOf({ slides: 3, rows: 2 }).map(({ slide, row }) => [slide, row])).toEqual([
+    [2, 1],
+    [1, 1],
+    [0, 1],
+    [2, 0],
+    [1, 0],
+    [0, 0],
+  ]);
 });
 
 test("files have safe names in the order of the slides", () => {

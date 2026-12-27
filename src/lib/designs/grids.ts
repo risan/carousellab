@@ -217,7 +217,7 @@ export const poster: GridDesign = {
     const hasPhoto = shapes.length > 0;
 
     if (k.H === TILE) {
-      k.title(100, 90, 900, { ...loud, size: 460, lines: 3 });
+      k.title(100, 90, 900, { ...loud, size: 380, lines: 3 });
       k.text(k.words.when, 100, k.H - 100, 900, { ...small, size: 60, anchor: "bottom" });
 
       if (hasPhoto) {
@@ -257,7 +257,7 @@ export const wall: GridDesign = {
     }
 
     if (foot) {
-      k.title(230, k.H - 200, 2000, {
+      k.title(230, k.H - 200, 1700, {
         font: "instrument",
         size: 260,
         lines: 1,
@@ -268,6 +268,7 @@ export const wall: GridDesign = {
         size: 90,
         align: "right",
         anchor: "bottom",
+        lines: 1,
       });
     }
   },
