@@ -2,7 +2,7 @@ import { spread, type Design, type Kit } from "./kit";
 
 /** Black and white. The words are the design, and the photos stay plain. */
 
-const tight = { font: "tight", tracking: -0.055, leading: 0.9 } as const;
+const tight = { font: "tight", tracking: -0.055, leading: 1 } as const;
 const note = { font: "tight-medium", size: 36, leading: 1.2 } as const;
 
 export const lowercase: Design = {
@@ -63,7 +63,7 @@ function flip(k: Kit, slide = 0): "ink" | "paper" {
   return isDark ? "paper" : "ink";
 }
 
-const digits = { ...tight, tracking: -0.07, leading: 1, lines: 1 } as const;
+const digits = { ...tight, tracking: -0.07, lines: 1 } as const;
 
 export const numbers: Design = {
   id: "numbers",
@@ -107,17 +107,18 @@ export const numbers: Design = {
     spread(1, 2, (k) => {
       const color = flip(k);
       const size = k.H * 0.28;
-      k.text(k.number(0), 24, k.H * 0.1, 520, { ...digits, size, color });
-      k.text(k.number(1), 556, k.H * 0.6, 520, { ...digits, size, color });
-      k.photo(540, 0, 540, k.H / 2);
-      k.photo(0, k.H / 2, 540, k.H / 2);
+      // Room for the last digit: it is wider than its share when letters are set this tight.
+      k.text(k.number(0), 564, k.H * 0.1, 470, { ...digits, size, color });
+      k.text(k.number(1), 24, k.H * 0.6, 470, { ...digits, size, color });
+      k.photo(0, 0, 540, k.H / 2);
+      k.photo(540, k.H / 2, 540, k.H / 2);
     }),
     spread(1, 4, (k) => {
       const color = flip(k);
       const [w, h] = [540, (k.H - 128) / 2];
 
       for (let n = 0; n < 4; n++) {
-        const [x, y] = [(n % 2) * w, Math.floor(n / 2) * (h + 64) + 64];
+        const [x, y] = [Math.floor(n / 2) * w, (n % 2) * (h + 64) + 64];
         k.photo(x, y, w, h);
         k.text(k.number(n), x + 24, y - 54, 300, { ...note, color });
       }
@@ -215,7 +216,7 @@ export const receipt: Design = {
       const [w, h] = [456, (k.H - 72 - 300 - 24) / 2];
 
       for (let n = 0; n < 4; n++) {
-        k.photo(72 + (n % 2) * (w + 24), 72 + Math.floor(n / 2) * (h + 24), w, h);
+        k.photo(72 + Math.floor(n / 2) * (w + 24), 72 + (n % 2) * (h + 24), w, h);
         row(k, 72, k.H - 270 + n * 56, n, k.remark(n));
       }
     }),
@@ -298,7 +299,8 @@ export const midnight: Design = {
   remarks: ["not yet", "one more hour", "almost light", "say it again", "somewhere loud"],
   covers: [
     spread(2, 1, (k) => {
-      k.title(40, 0, 2080, { ...soft, size: k.H * 0.4, lines: 1 });
+      // Leaves room for accents, and for an italic J, which starts far to the left.
+      k.title(90, k.H * 0.06, 1990, { ...soft, size: k.H * 0.36, lines: 1 });
       k.photo(620, k.H * 0.43, 1540, k.H * 0.57);
       k.text(k.words.when, 48, k.H - 48, 500, { ...note, anchor: "bottom" });
     }),

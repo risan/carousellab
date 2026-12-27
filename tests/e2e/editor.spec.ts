@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import { unzipSync } from "fflate";
 import {
   PHOTOS,
+  changeStored,
   clickSlide,
   expect,
   expectFolds,
@@ -454,4 +455,52 @@ test("a black and white design stays black and white after a shuffle", async ({ 
       page.locator("button[aria-pressed=true]", { hasText: /Black on|White on/ }),
     ).toHaveCount(1);
   }
+});
+
+test("a project with a removed design opens as it was, and a shuffle gives it a new design", async ({
+  page,
+}) => {
+  await start(page, PHOTOS.slice(0, 2), "gallery");
+  await page.getByRole("button", { name: "Back to all projects" }).click();
+  const open = page.getByRole("button", { name: /^Open / });
+  await expect(open).toBeVisible();
+  await changeStored(page, {
+    design: "riviera",
+    backdrop: "waves",
+    film: { id: "fujifilm_pro_400h", strength: 100, grain: 60 },
+  });
+  await page.reload();
+  await open.click();
+  await openTool(page, "Colour");
+  const plain = page.getByRole("button", { name: "Plain", exact: true });
+  await expect(plain).toHaveAttribute("aria-pressed", "false");
+
+  await page.getByRole("button", { name: "Shuffle" }).click();
+  await expect(plain).toHaveAttribute("aria-pressed", "true");
+  await openTool(page, "Film");
+  await expect(page.getByRole("button", { name: /Tri-X/ })).toHaveAttribute("aria-pressed", "true");
+  await openTool(page, "Design");
+  await expect(page.locator("[data-design=lowercase]")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("letters with accents and tails are not cut off", async ({ page }) => {
+  await start(page, PHOTOS.slice(0, 1), "midnight");
+  await withoutFilm(page);
+  await openTool(page, "Design");
+  await page.getByLabel("Title").fill("\u00c9t\u00e9 J");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const [midnight] = await saveSlides(page);
+  expect(Math.max(...midnight!.top)).toBeLessThan(40);
+  expect(Math.max(...midnight!.left)).toBeLessThan(40);
+});
+
+test("the photos of a turned strip are listed from top to bottom", async ({ page }) => {
+  await start(page, PHOTOS, "booth");
+  await openTool(page, "Photos");
+  const photos = page.getByRole("button", { name: /^Photo \d/ });
+  await expect(photos).toHaveCount(3);
+  const names = await photos.evaluateAll((all) =>
+    all.map((one) => one.getAttribute("aria-label")!.slice(9)),
+  );
+  expect(names).toEqual(PHOTOS.map((path) => path.split("/").at(-1)));
 });

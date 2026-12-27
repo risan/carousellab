@@ -1,5 +1,6 @@
 import { devices } from "@playwright/test";
 import {
+  changeStored,
   PHOTOS,
   expect,
   expectFolds,
@@ -120,26 +121,7 @@ test("carousels of the first version stay carousels, also when they look a bit l
   // That version took any design from the address, and it kept rows that it did not know.
   for (const change of [{ design: "grid-photo" }, { design: "scrapbook", rows: 3 }]) {
     await expect(open).toBeVisible();
-    await page.evaluate(
-      (value) =>
-        new Promise<void>((done) => {
-          indexedDB.open("carousel-lab").onsuccess = ({ target }) => {
-            const db = (target as IDBOpenDBRequest).result;
-            const transaction = db.transaction("projects", "readwrite");
-            const store = transaction.objectStore("projects");
-            store.getAll().onsuccess = (event) => {
-              const [project] = (event.target as IDBRequest).result;
-              Object.assign(project.doc, value);
-              store.put(project);
-            };
-            transaction.oncomplete = () => {
-              db.close();
-              done();
-            };
-          };
-        }),
-      change,
-    );
+    await changeStored(page, change);
     await page.reload();
     await open.click();
     await page.getByRole("button", { name: "Shuffle" }).click();

@@ -87,7 +87,7 @@ function photoTiles(rows: number, count: number): [x: number, y: number, size: n
   return (count >= even.length ? even : odd).slice(0, count);
 }
 
-const tight = { font: "tight", tracking: -0.055, leading: 0.9 } as const;
+const tight = { font: "tight", tracking: -0.055, leading: 1 } as const;
 
 export const checkers: GridDesign = {
   id: "grid-checkers",

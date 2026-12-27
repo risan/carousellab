@@ -97,6 +97,33 @@ test("another shape keeps full photos full and drawings in shape", () => {
   expect(doc.format).toBe("story");
 });
 
+test("another shape keeps blocks behind their words, and strips in one piece", () => {
+  const strip = { rot: 4, x: 100, w: 200 };
+  const turned = {
+    ...mark({ ...strip, id: "photo", y: 700, h: 200 }),
+    type: "photo",
+    frame: "none",
+  };
+  const doc = {
+    format: "portrait",
+    layers: [
+      mark({ mark: "block", w: 1080, h: 1350 }),
+      mark({ ...strip, mark: "block", y: 175, h: 1000 }),
+      turned as unknown as PhotoLayer,
+    ],
+  } as unknown as Doc;
+
+  for (const format of ["story", "square"] as const) {
+    changeFormat(doc, format);
+    const [full, block, inside] = doc.layers;
+    const { height } = FORMATS[format];
+
+    expect(full).toMatchObject({ y: 0, h: height });
+    expect(block!.y + 500).toBeCloseTo(height / 2);
+    expect(inside!.y - block!.y).toBeCloseTo(525);
+  }
+});
+
 test("a grid is posted from its last tile to its first, a carousel from its first slide", () => {
   expect(partsOf({ slides: 2 })).toEqual([
     { slide: 0, row: 0 },

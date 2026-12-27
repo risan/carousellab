@@ -64,7 +64,7 @@ function draw(): void {
   drawPart(context, shown, { get, small: get }, { from: 0, count, scale });
 
   // These designs come with a black and white film, and developing it only for this small picture would take long.
-  if (MONO.includes(props.design.palette) && !shown.ownFilm) {
+  if (MONO.includes(props.design.palette) && !doc.value?.ownFilm) {
     context.globalCompositeOperation = "saturation";
     context.fillStyle = "#808080";
     context.fillRect(0, 0, target.width, target.height);
