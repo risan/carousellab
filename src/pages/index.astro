@@ -1,4 +1,6 @@
 ---
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import Head from "../components/Head.astro";
 import Wordmark from "../editor/Wordmark.vue";
 import { DESIGNS, GRIDS } from "../lib/designs";
@@ -51,6 +53,12 @@ const questions = [
 ];
 const SHOWN_GRIDS = ["grid-photo", "grid-checkers", "grid-collage", "grid-poster"];
 const FILMS = ["No film", "Portra 400", "Kodachrome 64", "CineStill 800T", "Tri-X 400"];
+/** Browsers keep these pictures for days, so the address has to change when a picture is drawn again. */
+const picture = (name: string) => {
+  const file = readFileSync(`public/designs/${name}.webp`);
+
+  return `/designs/${name}.webp?v=${createHash("sha256").update(file).digest("hex").slice(0, 8)}`;
+};
 const data = [
   {
     "@context": "https://schema.org",
@@ -110,7 +118,7 @@ const data = [
       <div class="overflow-x-clip pb-20 sm:pb-28">
         <div class="hero-strip relative w-max shadow-[0_30px_70px_-30px_rgb(58_10_24/0.55)]">
           <img
-            src="/designs/midnight.webp"
+            src={picture("midnight")}
             width="2721"
             height="567"
             alt="A black carousel of six slides. Large white words and a black and white photo of a cove run from the first slide into the second."
@@ -153,7 +161,7 @@ const data = [
               >
                 <div class="relative w-max overflow-hidden rounded-lg">
                   <img
-                    src={`/designs/${id}.webp`}
+                    src={picture(id)}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -186,7 +194,7 @@ const data = [
           {GRIDS.filter(({ id }) => SHOWN_GRIDS.includes(id)).map(({ id, name }) => (
             <li>
               <img
-                src={`/designs/${id}.webp`}
+                src={picture(id)}
                 width="648"
                 height="864"
                 alt=""
@@ -212,7 +220,7 @@ const data = [
         </div>
         <figure>
           <img
-            src="/designs/films.webp"
+            src={picture("films")}
             width="1600"
             height="800"
             alt="A sea cave and a rocky coast, cut into five parts. Each part has the colours of another film."
