@@ -372,8 +372,9 @@ function contourLines({ seed, from, to, height }: BackdropJob): Path2D {
     );
   const path = new Path2D();
   const step = 18;
-  const first = Math.floor(from / step) * step;
-  const columns = Math.ceil((to - first) / step) + 1;
+  // One more on both sides, because a line is wider than its middle.
+  const first = Math.floor(from / step - 1) * step;
+  const columns = Math.ceil((to - first) / step) + 2;
   const rows = Math.ceil(height / step) + 1;
   const heights = Array.from({ length: columns * rows }, (_, i) =>
     land(first + (i % columns) * step, Math.floor(i / columns) * step),

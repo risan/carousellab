@@ -273,6 +273,7 @@ function tapeOn(layer: Layer): Layer[] {
       layer.type === "photo" &&
       mark.type === "mark" &&
       mark.mark === "tape" &&
+      !mark.locked &&
       // Only when this photo is the highest one below the tape.
       layerAt(
         layers.filter((other) => other.type === "photo"),
@@ -507,14 +508,25 @@ function startPinch(layer: Layer): void {
   window.addEventListener("pointercancel", stop);
 }
 
+/** Where the buttons go to, while the slides still move there. Without it, quick presses would be lost. */
+let aim: number | undefined;
+let aimTimer = 0;
+
 /** Safari does not say in a click whether it came from a finger, so the event before it is asked. */
 let isTouch = false;
 
 function noteTouch(event: PointerEvent): void {
   isTouch = event.pointerType === "touch";
+
+  // A number that was typed belongs to the layer that is chosen now, not to the next one.
+  if (document.activeElement instanceof HTMLInputElement) {
+    document.activeElement.blur();
+  }
 }
 
 function onAnyDown(event: PointerEvent): void {
+  aim = undefined;
+
   // The second finger often lands next to a small layer.
   if (isTouch && fingers.size === 1) {
     event.stopPropagation();
@@ -590,13 +602,10 @@ function onWheel(event: WheelEvent): void {
   } else if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
     // A mouse wheel only turns up and down, but the carousel goes sideways.
     event.preventDefault();
+    aim = undefined;
     scroller.value!.scrollLeft += event.deltaY;
   }
 }
-
-/** Where the buttons go to, while the slides still move there. Without it, quick presses would be lost. */
-let aim: number | undefined;
-let aimTimer = 0;
 
 function goTo(slide: number, behavior: ScrollBehavior = "instant"): void {
   scroller.value?.scrollTo({
@@ -909,7 +918,7 @@ onBeforeUnmount(() => {
       v-if="selected && isBarShown"
       ref="bar"
       v-model:adjusting="adjusting"
-      class="absolute"
+      class="absolute max-w-[calc(100%-1rem)]"
       :class="!barPlace && 'invisible'"
       :layer="selected"
       :opens-up="barPlace?.opensUp ?? false"

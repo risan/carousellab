@@ -55,7 +55,7 @@ watch(
       <Icon name="unlock" />
       Unlock
     </button>
-    <div v-else class="flex">
+    <div v-else class="flex flex-wrap">
       <button
         type="button"
         class="btn btn-bare px-2.5"

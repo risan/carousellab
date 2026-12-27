@@ -20,6 +20,7 @@ import {
   selectedId,
   setTitle,
   spanSlides,
+  toggleLock,
 } from "./state";
 
 const adjusting = defineModel<boolean>("adjusting", { required: true });
@@ -77,7 +78,15 @@ const ALIGN = [
       <button type="button" class="btn btn-soft px-3" @click="selectedId = undefined">Done</button>
     </div>
 
-    <template v-if="photo">
+    <div v-if="selected.locked" class="grid gap-3 rounded-xl bg-petal p-3 text-sm">
+      This layer is locked, so nothing changes by accident.
+      <button type="button" class="btn bg-white" @click="toggleLock(selected)">
+        <Icon name="unlock" />
+        Unlock
+      </button>
+    </div>
+
+    <template v-else-if="photo">
       <button
         type="button"
         class="btn"
@@ -259,6 +268,6 @@ const ALIGN = [
 
     <PaintPicker v-else-if="mark" v-model="mark.color" />
 
-    <PlaceFields :layer="selected" />
+    <PlaceFields v-if="!selected.locked" :layer="selected" />
   </div>
 </template>

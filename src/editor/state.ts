@@ -727,7 +727,8 @@ export function setFormat(format: FormatId): void {
 
 /* Photos */
 
-export async function addPhotos(files: File[]): Promise<void> {
+/** The new photos go into this frame first, when it is still empty. */
+export async function addPhotos(files: File[], frame?: string): Promise<void> {
   const mine = session;
   const isWanted = () => mine === session;
   const added = await read(files, isWanted);
@@ -748,8 +749,10 @@ export async function addPhotos(files: File[]): Promise<void> {
   if (value.design === blank.id) {
     const waiting = added.map(({ meta }) => meta.id);
 
-    for (const layer of value.layers) {
-      if (layer.type === "photo" && !layer.photo && waiting.length > 0) {
+    for (const layer of value.layers.toSorted(
+      (a, b) => Number(b.id === frame) - Number(a.id === frame),
+    )) {
+      if (layer.type === "photo" && !layer.photo && !layer.locked && waiting.length > 0) {
         putPhoto(layer, waiting.shift()!);
       }
     }
@@ -847,10 +850,15 @@ export function movePhoto(from: number, to: number): void {
   const value = doc.value!;
   const before = photoOrder.value;
   const after = before.toSpliced(from, 1).toSpliced(to, 0, before[from]!);
+  const locked = value.layers.flatMap((layer) =>
+    layer.type === "photo" && layer.locked ? [layer.photo] : [],
+  );
+  const isFree = (id: string) => !locked.includes(id);
+  const [free, moved] = [before.filter(isFree), after.filter(isFree)];
 
   for (const layer of value.layers) {
-    if (layer.type === "photo" && layer.photo) {
-      const next = after[before.indexOf(layer.photo)]!;
+    if (layer.type === "photo" && layer.photo && isFree(layer.photo)) {
+      const next = moved[free.indexOf(layer.photo)]!;
 
       if (next !== layer.photo) {
         putPhoto(layer, next);
@@ -873,11 +881,12 @@ export function refocus(layer: PhotoLayer): void {
   }
 }
 
-/** Puts a photo into a frame. When another frame had it, the two change places. */
+/** Puts a photo into a frame. When another frame had it, the two change places. A locked one keeps it. */
 export function usePhoto(layer: PhotoLayer, id: string): void {
   const before = layer.photo;
   const other = doc.value!.layers.find(
-    (entry) => entry.type === "photo" && entry.photo === id && entry.id !== layer.id,
+    (entry) =>
+      entry.type === "photo" && entry.photo === id && entry.id !== layer.id && !entry.locked,
   );
   putPhoto(layer, id);
 
@@ -989,10 +998,13 @@ export function useLayout(layout: Layout): void {
     (layer): layer is PhotoLayer => layer.type === "photo" && !layer.locked && isIn(layer),
   );
   const others = unused(value);
+  // An empty frame must not push a photo off the slide.
+  const known = here.toSorted((a, b) => Number(!a.photo) - Number(!b.photo));
   const frames = placesOf(layout, area).map((place, i): PhotoLayer => {
     const layer: PhotoLayer = {
-      ...(here[i] ?? { id: newId(), type: "photo", photo: others.shift() ?? null }),
+      ...(known[i] ?? { id: newId(), type: "photo" }),
       ...place,
+      photo: known[i]?.photo ?? others.shift() ?? null,
       rot: 0,
       frame: "none",
       fx: 0.5,
@@ -1005,14 +1017,31 @@ export function useLayout(layout: Layout): void {
     return layer;
   });
   const rest = value.layers.filter((layer) => !here.some(({ id }) => id === layer.id));
-  // New photos go behind the words of the slide.
+  // Where the photos were before, but always behind the words of the slide.
   const words = rest.findIndex((layer) => layer.type === "text" && isIn(layer));
   const before = here[0] && value.layers[value.layers.indexOf(here[0]) - 1];
-  const at = here[0] ? (before ? rest.indexOf(before) + 1 : 0) : words < 0 ? rest.length : words;
+  const at = Math.min(
+    words < 0 ? rest.length : words,
+    here[0] ? (before ? rest.indexOf(before) + 1 : 0) : rest.length,
+  );
   value.layers = rest.toSpliced(at, 0, ...frames);
   selectedId.value = undefined;
   commit();
+
+  if (here.length > 0) {
+    const left = known.slice(frames.length).filter(({ photo }) => photo).length;
+    say(
+      left > 0
+        ? `The new layout has no place for ${left} ${left === 1 ? "photo" : "photos"}.`
+        : "The new layout has replaced the old one.",
+      true,
+    );
+  }
 }
+
+/** The slide where a layer begins. A wide photo stays on the first of its slides. */
+export const slideOf = ({ x, w }: Layer): number =>
+  Math.min(doc.value!.slides - 1, Math.max(0, Math.floor((x + Math.min(w, WIDTH) / 2) / WIDTH)));
 
 /** Moves a layer to an edge or the middle of its slide, or of the grid. */
 export function alignLayer(
@@ -1022,8 +1051,7 @@ export function alignLayer(
   const value = doc.value!;
   const bounds = boundsOf(layer);
   const width = value.rows ? COLUMNS * WIDTH : WIDTH;
-  const slide = Math.min(value.slides - 1, Math.max(0, Math.floor(middleOf(layer) / WIDTH)));
-  const left = value.rows ? 0 : slide * WIDTH;
+  const left = value.rows ? 0 : slideOf(layer) * WIDTH;
   const [freeX, freeY] = [width - bounds.w, heightOf(value) - bounds.h];
   const share = { left: 0, middle: 0.5, right: 1, top: 0, center: 0.5, bottom: 1 }[side];
 
@@ -1036,7 +1064,10 @@ export function alignLayer(
   commit();
 }
 
-/** The layers that can be seen on this slide, the highest one first. A grid shows all of them. */
+/**
+ * The layers that can be seen on this slide, the highest one first. A grid shows all of them. What lies outside of the
+ * carousel belongs to its first or last slide, or nobody could find it again.
+ */
 export function layersOn(slide: number): Layer[] {
   const value = doc.value!;
 
@@ -1044,7 +1075,11 @@ export function layersOn(slide: number): Layer[] {
     .filter((layer) => {
       const { x, w } = boundsOf(layer);
 
-      return value.rows || (x < (slide + 1) * WIDTH - 1 && x + w > slide * WIDTH + 1);
+      return (
+        value.rows ||
+        ((x < (slide + 1) * WIDTH - 1 || slide === value.slides - 1) &&
+          (x + w > slide * WIDTH + 1 || slide === 0))
+      );
     })
     .toReversed();
 }
@@ -1098,8 +1133,7 @@ export function reorder(to: "front" | "back"): void {
 export function spanSlides(layer: PhotoLayer, count: number): void {
   const value = doc.value!;
   // A wide photo starts on the slide where it is now, so pressing the button again does not move it.
-  const slide = Math.floor((layer.x + Math.min(layer.w, WIDTH) / 2) / WIDTH);
-  const start = Math.max(0, Math.min(slide, MAX_SLIDES - count));
+  const start = Math.min(slideOf(layer), MAX_SLIDES - count);
   value.slides = Math.max(value.slides, start + count);
   fill(layer, { x: start * WIDTH, y: 0, w: count * WIDTH, h: heightOf(value) });
 }

@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import {
   PHOTOS,
   clickSlide,
@@ -182,4 +183,142 @@ test("exact places, and a photo that lets the background through", async ({ page
   const half = await edge();
   expect(half).toBeGreaterThan(90);
   expect(half).toBeLessThan(180);
+});
+
+const number = (page: Page, name: string) => page.getByRole("spinbutton", { name });
+
+async function setNumber(page: Page, name: string, value: number): Promise<void> {
+  await number(page, name).fill(String(value));
+  await number(page, name).press("Tab");
+}
+
+const layerNames = (page: Page) =>
+  page
+    .getByRole("button", { name: /^Choose / })
+    .evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")!.slice(7)));
+
+test("a layout keeps photos before empty frames, says what it left out, and undo brings it back", async ({
+  page,
+}) => {
+  await page.goto("/create");
+  await page.getByRole("button", { name: "or build your own from scratch" }).click();
+  // Two empty frames. The photo goes into the one that is chosen.
+  await page.getByRole("button", { name: "Two below each other" }).click();
+  await openTool(page, "Layers");
+  await page.getByRole("button", { name: "Choose Empty frame" }).first().click();
+  await page.getByTestId("panel").locator("input[type=file]").setInputFiles(PHOTOS.slice(0, 1));
+  await openTool(page, "Layers");
+  await expect.poll(() => layerNames(page)).toEqual(["wide.jpg", "Empty frame"]);
+
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: "Full slide" }).click();
+  await expect(page.getByText("The new layout has replaced the old one.")).toBeVisible();
+  await openTool(page, "Layers");
+  expect(await layerNames(page)).toEqual(["wide.jpg"]);
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => layerNames(page)).toEqual(["wide.jpg", "Empty frame"]);
+  await page.getByRole("button", { name: "Move wide.jpg backward" }).click();
+  await expect.poll(() => layerNames(page)).toEqual(["Empty frame", "wide.jpg"]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => layerNames(page)).toEqual(["wide.jpg", "Empty frame"]);
+});
+
+test("exact places are counted from the slide where a layer begins, and from its top", async ({
+  page,
+}) => {
+  await start(page, PHOTOS, "numbers");
+  await withoutFilm(page);
+  await openTool(page, "Layers");
+  await page
+    .getByRole("button", { name: /^Choose .*jpg/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "2 slides" }).click();
+  await page.getByText("Place and size").click();
+  await expect(number(page, "From left")).toHaveValue("0");
+
+  for (let i = 0; i < 2; i++) {
+    await page.getByRole("button", { name: "To the left edge" }).click();
+    await expect(number(page, "From left")).toHaveValue("0");
+  }
+
+  // The words of this design are held at their bottom edge.
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: "Full slide" }).click();
+  await openTool(page, "Layers");
+  await page
+    .getByRole("listitem")
+    .filter({ has: page.getByText("T", { exact: true }) })
+    .first()
+    .getByRole("button", { name: /^Choose/ })
+    .click();
+  await page.getByText("Place and size").click();
+  await setNumber(page, "From top", 0);
+  const slide = (await page.getByTestId("stage").locator("canvas").first().boundingBox())!;
+  expect((await page.getByTestId("selection").boundingBox())!.y).toBeCloseTo(slide.y, 0);
+});
+
+test("a typed number is not lost, and a layer outside of the slides can be found", async ({
+  page,
+}) => {
+  await page.goto("/create");
+  await page.getByRole("button", { name: "or build your own from scratch" }).click();
+  await page.getByRole("button", { name: "Disc" }).click();
+  await page.getByText("Place and size").click();
+  await setNumber(page, "From left", 0);
+  await number(page, "From top").fill("0");
+  // Straight to another place, without leaving the field first.
+  await clickSlide(page, 0.8, 0.9);
+  await openTool(page, "Layers");
+  await page.getByRole("button", { name: "Choose Disc" }).click();
+  await page.getByText("Place and size").click();
+  await expect(number(page, "From top")).toHaveValue("0");
+
+  await setNumber(page, "From left", -5000);
+  await openTool(page, "Layers");
+  await page.getByRole("button", { name: "Choose Disc" }).click();
+  await expect(page.getByTestId("bar")).toBeHidden();
+  await page.getByText("Place and size").click();
+  await setNumber(page, "From left", 100);
+  await expect(page.getByTestId("bar")).toBeVisible();
+});
+
+test("a framed photo fades as a whole", async ({ page }) => {
+  await start(page, PHOTOS.slice(0, 1), "gallery");
+  await withoutFilm(page);
+  await openTool(page, "Design");
+  await page.getByRole("button", { name: /From scratch/ }).click();
+  await openTool(page, "Photos");
+  await page.getByRole("button", { name: /^Photo 1/ }).click();
+  await page.getByRole("button", { name: "Put on this slide" }).click();
+  await page.getByRole("button", { name: "Instant", exact: true }).click();
+  await page.getByLabel("Soft shadow").uncheck();
+  await page.getByText("Place and size").click();
+  const middle = async () => {
+    const box = (await page.getByTestId("selection").boundingBox())!;
+    const slide = page.getByTestId("stage").locator("canvas").first();
+    const on = (await slide.boundingBox())!;
+    const at = [
+      (box.x + box.width * 0.3 - on.x) / on.width,
+      (box.y + box.height * 0.3 - on.y) / on.height,
+    ] as const;
+
+    return slide.evaluate((canvas: HTMLCanvasElement, [x, y]) => {
+      const { data } = canvas
+        .getContext("2d")!
+        .getImageData(canvas.width * x, canvas.height * y, 1, 1);
+
+      return [...data].slice(0, 3);
+    }, at);
+  };
+  await page.waitForTimeout(500);
+  const full = await middle();
+  await page.getByLabel("Opacity").fill("50");
+  await page.waitForTimeout(500);
+  const half = await middle();
+
+  // Half of the photo and half of the white slide. The paper of the frame would make it lighter.
+  for (const [i, value] of half.entries()) {
+    expect(Math.abs(value - (full[i]! + 255) / 2)).toBeLessThan(4);
+  }
 });

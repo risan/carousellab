@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { WIDTH } from "../lib/formats";
+import { boxOf } from "../lib/geometry";
 import type { Layer } from "../lib/types";
 import Icon from "./Icon.vue";
 import NumberField from "./NumberField.vue";
 import Slider from "./Slider.vue";
-import { alignLayer, commit, doc, refocus } from "./state";
+import { alignLayer, commit, doc, refocus, slideOf, version } from "./state";
 
 const props = defineProps<{ layer: Layer }>();
 const SIDES = [
@@ -18,9 +19,14 @@ const SIDES = [
 ] as const;
 
 /** People count from the edge of the slide, not of the whole carousel. */
-const start = computed(() =>
-  doc.value!.rows ? 0 : Math.floor((props.layer.x + props.layer.w / 2) / WIDTH) * WIDTH,
-);
+const start = computed(() => (doc.value!.rows ? 0 : slideOf(props.layer) * WIDTH));
+/** Some texts are held at their bottom edge, but people count from the top. */
+const top = computed(() => {
+  // The size of a text also depends on its font, which can arrive later.
+  void version.value;
+
+  return boxOf(props.layer).y;
+});
 const opacity = computed({
   get: () => Math.round((props.layer.opacity ?? 1) * 100),
   set: (value) => {
@@ -31,7 +37,9 @@ const opacity = computed({
 function set(key: "x" | "y" | "w" | "h" | "rot", value: number): void {
   const { layer } = props;
 
-  if (key !== "h") {
+  if (key === "y") {
+    layer.y += value - boxOf(layer).y;
+  } else if (key !== "h") {
     layer[key] = value;
   } else if (layer.type !== "text") {
     layer.h = value;
@@ -71,7 +79,7 @@ function set(key: "x" | "y" | "w" | "h" | "rot", value: number): void {
           :value="layer.x - start"
           @change="set('x', $event + start)"
         />
-        <NumberField label="From top" :value="layer.y" @change="set('y', $event)" />
+        <NumberField label="From top" :value="top" @change="set('y', $event)" />
         <NumberField label="Angle" :value="layer.rot" @change="set('rot', $event % 360)" />
         <NumberField label="Width" :value="layer.w" :min="40" @change="set('w', $event)" />
         <NumberField

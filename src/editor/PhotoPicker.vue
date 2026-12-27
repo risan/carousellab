@@ -21,7 +21,11 @@ defineProps<{ layer: PhotoLayer }>();
     >
       <Thumb :photo="id" class="size-full rounded-[0.6rem]" />
     </button>
-    <AddPhotos v-if="!doc!.photos.length" class="btn btn-soft h-16 grow" @files="addPhotos">
+    <AddPhotos
+      v-if="!doc!.photos.length"
+      class="btn btn-soft h-16 grow"
+      @files="addPhotos($event, layer.id)"
+    >
       <Icon name="add" />
       Add photos
     </AddPhotos>

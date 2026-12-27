@@ -156,12 +156,13 @@ function highlighter(context: Context, w: number, h: number): void {
 }
 
 function shadowed(context: Context, h: number, draw: () => void): void {
-  const { a } = context.getTransform();
+  const { a, b } = context.getTransform();
+  const scale = Math.hypot(a, b);
   context.save();
   // Shadows do not follow the scale of the canvas.
   context.shadowColor = "rgb(0 0 0 / 0.22)";
-  context.shadowBlur = h * 0.05 * a;
-  context.shadowOffsetY = h * 0.018 * a;
+  context.shadowBlur = h * 0.05 * scale;
+  context.shadowOffsetY = h * 0.018 * scale;
   draw();
   context.restore();
 }
@@ -221,14 +222,14 @@ function tag(context: Context, w: number, h: number): void {
     context.lineTo(0, h - cut);
     context.lineTo(0, cut);
     context.closePath();
-    context.moveTo(cut * 0.72 + h * 0.07, h / 2);
-    context.arc(cut * 0.72, h / 2, h * 0.07, 0, TAU, true);
+    context.moveTo(cut * 0.94, h / 2);
+    context.arc(cut * 0.72, h / 2, cut * 0.22, 0, TAU, true);
     context.fill();
   });
 }
 
 function ticket(context: Context, w: number, h: number): void {
-  const bite = h * 0.13;
+  const bite = Math.min(h * 0.13, w * 0.1);
   const tear = w * 0.74;
   context.beginPath();
   context.moveTo(0, 0);
@@ -270,9 +271,12 @@ const paperclip = centered((context) => {
 });
 
 /** The round stamp of a post office, with the waves that go over the postage stamp. */
-function postmark(context: Context, w: number, h: number): void {
+function postmark(context: Context, w: number, full: number): void {
+  // In a narrow box the stamp gets smaller, so it stays inside.
+  const h = Math.min(full, w * 0.48);
   const r = h / 2;
   context.save();
+  context.translate(0, (full - h) / 2);
   context.lineWidth = h * 0.022;
   context.beginPath();
   context.arc(r, r, r * 0.96, 0, TAU);
@@ -707,7 +711,7 @@ export const MARKS: Record<MarkKind, Mark> = {
   sparkle: {
     name: "Sparkle",
     size: [170, 170],
-    draw: solid("M50 0C52 38 62 48 100 50 62 52 52 62 50 100 48 62 38 52 0 50 38 48 48 38 50 0Z"),
+    draw: solid("M50 0C53 34 66 47 100 50 66 53 53 66 50 100 47 66 34 53 0 50 34 47 47 34 50 0Z"),
   },
   twinkle: {
     name: "Eight-point star",
