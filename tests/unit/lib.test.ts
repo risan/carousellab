@@ -5,7 +5,15 @@ import { nameFiles } from "../../src/lib/export";
 import { focusOf, panPhoto, photoPlacement, sourceRect } from "../../src/lib/focus";
 import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
-import { GRID_LAYOUTS, LAYOUTS, customLayout, placesOf } from "../../src/lib/layouts";
+import {
+  GRID_LAYOUTS,
+  LAYOUTS,
+  customLayout,
+  gridCells,
+  mergeCells,
+  placesOf,
+  splitCell,
+} from "../../src/lib/layouts";
 import { DRAWINGS } from "../../src/lib/marks";
 import { PALETTES } from "../../src/lib/palettes";
 import { formatExif, formatShutter } from "../../src/lib/photos";
@@ -278,4 +286,20 @@ test("files have safe names in the order of the slides", () => {
   expect(names[0]).toBe("ete-a-paris-2026-01.jpg");
   expect(names).toEqual(names.toSorted());
   expect(nameFiles("東京", slides)[0]!.name).toBe("carousel-01.jpg");
+});
+
+test("mergeCells expands cleanly over straddling spans and splitCell restores reading order", () => {
+  const start = gridCells(3, 3);
+  const first = mergeCells(start, 0, 1);
+  expect(first.merged).toEqual([0, 0, 2, 1]);
+  expect(first.cells).toHaveLength(8);
+
+  // Merging [0,0,2,1] with [1,1,1,1] must absorb [0,1,1,1] too so cells stay rectangular.
+  const second = mergeCells(first.cells, 0, 3);
+  expect(second.merged).toEqual([0, 0, 2, 2]);
+  expect(second.cells).toHaveLength(6);
+
+  const restored = splitCell(second.cells, second.focus);
+  expect(restored.cells).toEqual(start);
+  expect(restored.focus).toBe(0);
 });

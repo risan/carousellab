@@ -8,7 +8,11 @@ const SCENES = {
   lowercase: "seed=2&photos=9&when=May+2026&title=meanwhile",
   midnight: "seed=2&photos=11&when=May+2026&title=still+awake",
   atelier: "seed=1&photos=9&when=May+2026&title=Quiet+hours",
-  zine: "seed=2&names=tram,palms,oranges,alley,van,bicycle,lighthouse,shore,cove&when=May+2026&title=Issue+01",
+  monograph:
+    "seed=1&names=alley,cove,tram,lighthouse,oranges,van,bicycle,shore,palms&when=May+2026&title=Monograph",
+  cinema:
+    "seed=2&names=van,cove,tram,lighthouse,shore,alley,palms,bicycle,oranges,field&when=May+2026&title=After+hours",
+  zine: "seed=1&names=tram,palms,oranges,alley,van,bicycle,lighthouse,shore,cove,cups,field&when=May+2026&title=Issue+01",
   runway:
     "seed=1&names=alley,lighthouse,cove,tram,shore,palms,bicycle,oranges,van&when=May+2026&title=Lookbook",
   daybook:
@@ -21,13 +25,16 @@ const SCENES = {
   gallery: "photos=8&title=Works+on+paper&when=May+2026",
   issue: "seed=1&photos=9&title=Off+hours&when=May+2026",
   longview: "seed=1&photos=6&when=May+2026",
-  instants: "seed=1&photos=9&title=fridge+door&when=May+2026",
+  instants: "seed=1&photos=11&title=fridge+door&when=May+2026",
   loud: "seed=1&photos=8&title=Go+outside&when=May+2026",
-  contact: "seed=1&photos=14&when=May+2026",
+  contact:
+    "seed=1&names=cove,tram,lighthouse,palms,van,shore,bicycle,oranges,alley,strawberries,field,cups,ladder,lifeguard,tram,cove,palms,bicycle,lighthouse,alley,oranges,van&when=May+2026",
   postcards: "seed=1&photos=8&title=Par+avion&when=May+2026",
   index: "seed=1&photos=10&when=May+2026",
   stills: "seed=1&photos=7&when=May+2026",
   "grid-photo": "photos=1",
+  "grid-panorama": "photos=6&title=Panorama&when=May+2026",
+  "grid-swiss": "photos=9&title=INDEX&when=May+2026",
   "grid-editorial": "photos=4&title=Volume+One&when=May+2026",
   "grid-arches": "photos=9&title=Sunlit+rooms&when=May+2026",
   "grid-contact": "photos=9&when=May+2026",

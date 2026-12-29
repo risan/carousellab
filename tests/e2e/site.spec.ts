@@ -20,7 +20,7 @@ test("the home page leads to every design", async ({ page }) => {
   await editorial.focus();
   await page.keyboard.press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Minimal" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Scroll Lowercase right" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Scroll Chronicle right" })).toBeVisible();
   await page.keyboard.press("Home");
   await expect(editorial).toHaveAttribute("aria-selected", "true");
   await page.getByRole("link", { name: "Use the design Midnight" }).click();

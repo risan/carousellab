@@ -54,7 +54,7 @@ export const pen =
       const phase = next() * TAU;
       const last = line.length - 1;
       // Expressive nib pressure: delicate tapered entry/exit tips and natural downstroke swell.
-      const radius = (i: number) => {
+      const radii = line.map((_, i) => {
         const prev = line[Math.max(0, i - 1)]!;
         const curr = line[Math.min(last, i + 1)]!;
         const dx = curr[0] - prev[0];
@@ -66,10 +66,11 @@ export const pen =
         const wobble = 0.92 + 0.1 * Math.sin(phase + i / 8);
 
         return size * nib * taper * wobble;
-      };
+      });
 
-      for (const [i, [x, y]] of line.entries()) {
-        const r = radius(i);
+      for (let i = 0; i < line.length; i++) {
+        const [x, y] = line[i]!;
+        const r = radii[i]!;
         context.moveTo(x + r, y);
         context.arc(x, y, r, 0, TAU);
         const to = line[i + 1];
@@ -77,7 +78,7 @@ export const pen =
         if (to) {
           const length = Math.hypot(to[0] - x, to[1] - y) || 1;
           const [nx, ny] = [(to[1] - y) / length, (x - to[0]) / length];
-          const r2 = radius(i + 1);
+          const r2 = radii[i + 1]!;
           // All parts turn the same way, so they never cancel each other out.
           context.moveTo(x + nx * r, y + ny * r);
           context.lineTo(to[0] + nx * r2, to[1] + ny * r2);

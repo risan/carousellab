@@ -451,3 +451,228 @@ export const chronicle: Design = {
     }),
   ],
 };
+
+function plateBar(
+  k: Kit,
+  x: number,
+  w: number,
+  plate: string,
+  note: Parameters<Kit["text"]>[0],
+): void {
+  k.text(plate, x, k.H - 52, 240, {
+    ...mono,
+    size: 28,
+    caps: true,
+    color: "accent",
+    anchor: "bottom",
+  });
+  k.text(note, x + 260, k.H - 52, w - 260, {
+    ...italic,
+    size: 34,
+    align: "right",
+    anchor: "bottom",
+  });
+}
+
+export const monograph: Design = {
+  id: "monograph",
+  name: "Monograph",
+  mood: "Museum exhibition catalogue",
+  palette: "plaster",
+  backdrop: "paper",
+  film: "kodak_portra_400",
+  fonts: ["bodoni", "hanken"],
+  frame: "none",
+  titles: ["Monograph", "Collected", "Selected works", "Catalogue"],
+  remarks: ["Exhibition", "Plate study", "Archive", "Gallery II", "Edition"],
+  covers: [
+    spread(2, 2, (k) => {
+      k.text(k.remark(), 72, 72, 540, { ...sans, size: 28, caps: true, tracking: 0.14 });
+      k.mark("line", 72, 118, 160, 3, { color: "accent" });
+      k.title(72, 148, 560, {
+        font: "bodoni",
+        size: Math.min(148, k.H * 0.115),
+        leading: 0.94,
+        lines: 2,
+      });
+      k.text(k.words.when, 72, k.H - 56, 540, {
+        ...mono,
+        size: 28,
+        caps: true,
+        anchor: "bottom",
+      });
+      // Tall hero plate bridges subtly across the fold into slide 2 beside an elevated companion print.
+      k.photo(680, k.H * 0.1, 700, k.H * 0.78);
+      const b = k.photo(1440, k.H * 0.16, 568, k.H * 0.56);
+      plateBar(k, 1440, 568, `PL. ${k.number(b)}`, k.caption(b));
+    }),
+    spread(1, 1, (k) => {
+      k.text(k.remark(), 72, 64, 936, { ...sans, size: 28, caps: true, tracking: 0.14 });
+      k.mark("line", 72, 108, 160, 3, { color: "accent" });
+      k.title(72, 132, 936, {
+        font: "bodoni",
+        size: Math.min(132, k.H * 0.11),
+        leading: 0.94,
+        lines: 1,
+      });
+      k.photo(72, k.H * 0.28, 936, k.H * 0.58);
+      k.text(k.words.when, 72, k.H - 52, 936, {
+        ...mono,
+        size: 28,
+        caps: true,
+        align: "right",
+        anchor: "bottom",
+      });
+    }),
+  ],
+  spreads: [
+    spread(2, 2, (k) => {
+      const a = k.photo(72, k.H * 0.1, 1360, k.H * 0.74);
+      const b = k.photo(1492, k.H * 0.16, 516, k.H * 0.56);
+      plateBar(k, 72, 1360, `PL. ${k.number(a)}`, k.caption(a));
+      k.text(`PL. ${k.number(b)}`, 1492, k.H * 0.75, 516, {
+        ...mono,
+        size: 28,
+        caps: true,
+        color: "accent",
+      });
+    }),
+    spread(2, 1, (k) => {
+      const i = k.photo(140, k.H * 0.12, 1880, k.H * 0.7);
+      plateBar(k, 140, 1880, `PL. ${k.number(i)}`, k.caption(i));
+    }),
+    spread(1, 1, (k) => {
+      const i = k.photo(112, k.H * 0.1, 856, k.H * 0.72);
+      plateBar(k, 112, 856, `PL. ${k.number(i)}`, k.caption(i));
+    }),
+    spread(1, 2, (k) => {
+      const a = k.photo(72, k.H * 0.1, 540, k.H * 0.74);
+      const b = k.photo(648, k.H * 0.18, 360, k.H * 0.48);
+      k.text(`PL. ${k.number(a)}`, 72, k.H - 52, 540, {
+        ...mono,
+        size: 28,
+        caps: true,
+        color: "accent",
+        anchor: "bottom",
+      });
+      k.text(k.caption(b), 648, k.H * 0.7, 360, { ...italic, size: 34 });
+    }),
+    spread(1, 4, (k) => {
+      const top = k.H * 0.1;
+      const [w, h] = [454, (k.H * 0.74 - 28) / 2];
+
+      for (let n = 0; n < 4; n++) {
+        k.photo(72 + (n % 2) * (w + 28), top + Math.floor(n / 2) * (h + 28), w, h);
+      }
+
+      plateBar(k, 72, 936, `PL. ${k.number(0)}–${k.number(3)}`, k.words.when);
+    }),
+  ],
+};
+
+function cinemaScope(k: Kit): { y: number; h: number } {
+  const h = Math.round(k.H * 0.56);
+
+  return { y: Math.round((k.H - h) / 2), h };
+}
+
+function cinemaHud(k: Kit, slides: number, bandY: number, code: string): void {
+  const w = slides * 1080;
+  k.text("70MM SCOPE", 64, bandY - 36, 420, {
+    ...mono,
+    size: 26,
+    caps: true,
+    tracking: 0.14,
+    color: "accent",
+    anchor: "bottom",
+  });
+  k.text(code, w - 484, bandY - 36, 420, {
+    ...mono,
+    size: 26,
+    caps: true,
+    tracking: 0.14,
+    align: "right",
+    anchor: "bottom",
+  });
+}
+
+export const cinema: Design = {
+  id: "cinema",
+  name: "Cinema",
+  mood: "70mm widescreen panoramas",
+  palette: "ink",
+  backdrop: "plain",
+  film: "cinestill_800t",
+  fonts: ["instrument-italic", "mono"],
+  frame: "none",
+  titles: ["Night drive", "After hours", "Last reel", "Late light"],
+  remarks: ["Act I", "Interior, night", "Golden hour", "Wide shot", "Final scene"],
+  covers: [
+    spread(2, 1, (k) => {
+      const { y, h } = cinemaScope(k);
+      k.photo(0, y, 2160, h);
+      cinemaHud(k, 2, y, "24 FPS · 00:00:01");
+      k.title(64, y + h + 34, 1400, {
+        font: "instrument-italic",
+        size: Math.min(96, (k.H - y - h) * 0.44),
+        leading: 1,
+        lines: 1,
+      });
+      k.text(k.words.when, 1520, y + h + 64, 576, {
+        ...mono,
+        size: 28,
+        caps: true,
+        align: "right",
+      });
+    }),
+    spread(1, 1, (k) => {
+      const { y, h } = cinemaScope(k);
+      k.photo(0, y, 1080, h);
+      cinemaHud(k, 1, y, "24 FPS");
+      k.title(64, y + h + 34, 952, {
+        font: "instrument-italic",
+        size: Math.min(84, (k.H - y - h) * 0.42),
+        align: "center",
+        leading: 1,
+        lines: 1,
+      });
+    }),
+  ],
+  spreads: [
+    spread(2, 1, (k) => {
+      const { y, h } = cinemaScope(k);
+      const i = k.photo(0, y, 2160, h);
+      cinemaHud(k, 2, y, `00:0${k.before.slides}:24`);
+      k.text(k.caption(i), 64, y + h + 44, 1100, { ...italic, size: 42 });
+    }),
+    spread(2, 2, (k) => {
+      const { y, h } = cinemaScope(k);
+      const a = k.photo(0, y, 1072, h);
+      k.photo(1088, y, 1072, h);
+      cinemaHud(k, 2, y, `00:0${k.before.slides}:12`);
+      k.text(k.caption(a), 64, y + h + 44, 960, { ...italic, size: 42 });
+    }),
+    spread(1, 1, (k) => {
+      const { y, h } = cinemaScope(k);
+      const i = k.photo(0, y, 1080, h);
+      cinemaHud(k, 1, y, `00:0${k.before.slides}:08`);
+      k.text(k.caption(i), 64, y + h + 44, 952, { ...italic, size: 40, align: "center" });
+    }),
+    spread(1, 2, (k) => {
+      const { y, h } = cinemaScope(k);
+      k.photo(0, y, 534, h);
+      k.photo(546, y, 534, h);
+      cinemaHud(k, 1, y, `00:0${k.before.slides}:18`);
+    }),
+    spread(1, 4, (k) => {
+      const { y, h: bandH } = cinemaScope(k);
+      const [w, h] = [534, Math.round((bandH - 12) / 2)];
+
+      for (let n = 0; n < 4; n++) {
+        k.photo((n % 2) * (w + 12), y + Math.floor(n / 2) * (h + 12), w, h);
+      }
+
+      cinemaHud(k, 1, y, `REEL ${k.number(0)}`);
+    }),
+  ],
+};

@@ -32,22 +32,25 @@ function adjustPixels(data: Uint8ClampedArray, adjust: PhotoAdjust): void {
   const exp = 1 + (adjust.exposure ?? 0) / 100;
   const con = 1 + (adjust.contrast ?? 0) / 100;
   const warm = (adjust.warmth ?? 0) / 50;
-  const redShift = warm * 24;
-  const greenShift = warm * 5;
-  const blueShift = -warm * 24;
-  const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  const lutR = new Uint8ClampedArray(256);
+  const lutG = new Uint8ClampedArray(256);
+  const lutB = new Uint8ClampedArray(256);
+
+  for (let v = 0; v < 256; v++) {
+    const base = (v * exp - 128) * con + 128;
+    lutR[v] = base + warm * 24;
+    lutG[v] = base + warm * 5;
+    lutB[v] = base - warm * 24;
+  }
 
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] === 0) {
       continue;
     }
 
-    const r = (data[i]! * exp - 128) * con + 128 + redShift;
-    const g = (data[i + 1]! * exp - 128) * con + 128 + greenShift;
-    const b = (data[i + 2]! * exp - 128) * con + 128 + blueShift;
-    data[i] = clamp(r);
-    data[i + 1] = clamp(g);
-    data[i + 2] = clamp(b);
+    data[i] = lutR[data[i]!]!;
+    data[i + 1] = lutG[data[i + 1]!]!;
+    data[i + 2] = lutB[data[i + 2]!]!;
   }
 }
 

@@ -3,7 +3,15 @@ import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { designOf, whenOf } from "../lib/designs";
 import { cssFont } from "../lib/fonts";
 import { COLUMNS, WIDTH, heightOf } from "../lib/formats";
-import { GRID_LAYOUTS, LAYOUTS, customLayout, type GridCell } from "../lib/layouts";
+import {
+  GRID_LAYOUTS,
+  LAYOUTS,
+  customLayout,
+  gridCells,
+  mergeCells,
+  splitCell,
+  type GridCell,
+} from "../lib/layouts";
 import { DRAWINGS, MARKS } from "../lib/marks";
 import { formatExif } from "../lib/photos";
 import Icon from "./Icon.vue";
@@ -49,15 +57,12 @@ const maxTracks = computed(() => (doc.value!.rows ? 6 : 4));
 const cellGrid = useTemplateRef("cellGrid");
 const announcement = ref("");
 
-const makeCells = (c: number, r: number): GridCell[] =>
-  Array.from({ length: c * r }, (_, i): GridCell => [i % c, Math.floor(i / c), 1, 1]);
-
-const cells = ref<GridCell[]>(makeCells(cols.value, rows.value));
+const cells = ref<GridCell[]>(gridCells(cols.value, rows.value));
 /** First cell tapped when merging two cells into a span. */
 const mergeAnchor = ref<number>();
 
 watch([cols, rows], ([c, r]) => {
-  cells.value = makeCells(c, r);
+  cells.value = gridCells(c, r);
   mergeAnchor.value = undefined;
   announcement.value = `Grid set to ${c} by ${r} (${c * r} slots).`;
 });
@@ -79,7 +84,7 @@ async function focusCell(index: number): Promise<void> {
 }
 
 function resetCells(): void {
-  cells.value = makeCells(cols.value, rows.value);
+  cells.value = gridCells(cols.value, rows.value);
   mergeAnchor.value = undefined;
   announcement.value = `Reset to ${cells.value.length} separate slots.`;
 }
@@ -93,22 +98,10 @@ function clickCell(index: number): void {
 
   // Clicking a merged span splits it back into individual cells.
   if (mergeAnchor.value === undefined && (clicked[2] > 1 || clicked[3] > 1)) {
-    const [cx, cy, cw, ch] = clicked;
-    const split: GridCell[] = [];
-
-    for (let ry = cy; ry < cy + ch; ry++) {
-      for (let rx = cx; rx < cx + cw; rx++) {
-        split.push([rx, ry, 1, 1]);
-      }
-    }
-
-    const next = cells.value
-      .toSpliced(index, 1, ...split)
-      .toSorted((a, b) => a[1] - b[1] || a[0] - b[0]);
-    const focusAt = next.findIndex(([x, y]) => x === cx && y === cy);
+    const { cells: next, focus } = splitCell(cells.value, index);
     cells.value = next;
-    announcement.value = `Split slot into ${cw * ch} cells. ${next.length} slots total.`;
-    void focusCell(Math.max(0, focusAt));
+    announcement.value = `Split slot into ${clicked[2] * clicked[3]} cells. ${next.length} slots total.`;
+    void focusCell(focus);
 
     return;
   }
@@ -127,45 +120,11 @@ function clickCell(index: number): void {
     return;
   }
 
-  const first = cells.value[mergeAnchor.value]!;
-  let minX = Math.min(first[0], clicked[0]);
-  let minY = Math.min(first[1], clicked[1]);
-  let maxX = Math.max(first[0] + first[2], clicked[0] + clicked[2]);
-  let maxY = Math.max(first[1] + first[3], clicked[1] + clicked[3]);
-
-  // Grow the bounding box until no remaining cell straddles its edges.
-  for (;;) {
-    let grew = false;
-
-    for (const [x, y, w, h] of cells.value) {
-      if (x + w <= minX || x >= maxX || y + h <= minY || y >= maxY) {
-        continue;
-      }
-
-      if (x < minX || y < minY || x + w > maxX || y + h > maxY) {
-        minX = Math.min(minX, x);
-        minY = Math.min(minY, y);
-        maxX = Math.max(maxX, x + w);
-        maxY = Math.max(maxY, y + h);
-        grew = true;
-      }
-    }
-
-    if (!grew) {
-      break;
-    }
-  }
-
-  const kept = cells.value.filter(
-    ([x, y, w, h]) => x + w <= minX || x >= maxX || y + h <= minY || y >= maxY,
-  );
-  const merged: GridCell = [minX, minY, maxX - minX, maxY - minY];
-  const next = [...kept, merged].toSorted((a, b) => a[1] - b[1] || a[0] - b[0]);
-  const focusAt = next.indexOf(merged);
+  const { cells: next, merged, focus } = mergeCells(cells.value, mergeAnchor.value, index);
   cells.value = next;
   mergeAnchor.value = undefined;
   announcement.value = `Merged into a ${merged[2]} by ${merged[3]} slot. ${next.length} slots total.`;
-  void focusCell(Math.max(0, focusAt));
+  void focusCell(focus);
 }
 
 function applyCustom(): void {

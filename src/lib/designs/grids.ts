@@ -307,6 +307,50 @@ export const editorial: GridDesign = {
   },
 };
 
+/** Places up to `rows * 3` tiles strictly inside Instagram's 1080x1440 cell bounds so seams never slice a frame. */
+function tileGrid(
+  rows: number,
+  count: number,
+  padX: number,
+  padY: number,
+  reserveBottomRow = true,
+): {
+  cells: { x: number; y: number; w: number; h: number; col: number; row: number }[];
+  usedRows: number;
+} {
+  if (count === 0) {
+    return { cells: [], usedRows: 0 };
+  }
+
+  if (count === 1) {
+    const foot = reserveBottomRow && rows > 1 ? TILE : 0;
+    const availH = rows * TILE - foot - 2 * padY;
+    const w = Math.min(W - 2 * padX, availH * 0.8);
+    const h = Math.min(availH, w * 1.2);
+
+    return {
+      cells: [{ x: (W - w) / 2, y: padY + (availH - h) / 2, w, h, col: 1, row: 0 }],
+      usedRows: rows > 1 && reserveBottomRow ? rows - 1 : 1,
+    };
+  }
+
+  const cols = count === 2 ? 2 : COLUMNS;
+  const maxPhotoRows = reserveBottomRow && rows === 3 && count <= 6 ? 2 : rows;
+  const gridRows = Math.min(maxPhotoRows, Math.ceil(count / cols));
+  const placed = Math.min(count, cols * gridRows);
+  const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
+  const cellH = TILE - 2 * padY;
+  const cells = Array.from({ length: placed }, (_, i) => {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
+
+    return { x, y: row * TILE + padY, w: cellW, h: cellH, col, row };
+  });
+
+  return { cells, usedRows: gridRows };
+}
+
 export const arches: GridDesign = {
   id: "grid-arches",
   name: "Arches",
@@ -321,41 +365,11 @@ export const arches: GridDesign = {
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const padX = 72;
-    const padY = 96;
+    const { cells, usedRows } = tileGrid(rows, shapes.length, padX, 96);
 
-    if (shapes.length === 1) {
-      const foot = rows > 1 ? TILE : 0;
-      const availH = k.H - foot - 2 * padY;
-      const w = Math.min(W - 2 * padX, availH * 0.78);
-      const h = Math.min(availH, w * 1.28);
-      k.photo((W - w) / 2, padY + (availH - h) / 2, w, h, { frame: "arch" });
-    } else if (shapes.length > 1) {
-      // Every photo row occupies exact Instagram TILE height (1440px), so horizontal seams NEVER bisect an arch.
-      const cols = shapes.length === 2 ? 2 : COLUMNS;
-      const maxPhotoRows = rows === 3 && shapes.length <= 6 ? 2 : rows;
-      const gridRows = Math.min(maxPhotoRows, Math.ceil(shapes.length / cols));
-      const count = Math.min(shapes.length, cols * gridRows);
-      const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
-      const cellH = TILE - 2 * padY;
-
-      for (let i = 0; i < count; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
-        const y = row * TILE + padY;
-        k.photo(x, y, cellW, cellH, {
-          frame: (row + col) % 2 === 0 ? "arch" : "oval",
-        });
-      }
+    for (const { x, y, w, h, col, row } of cells) {
+      k.photo(x, y, w, h, { frame: (row + col) % 2 === 0 ? "arch" : "oval" });
     }
-
-    // Dedicated bottom typographic band when the last row has no photos.
-    const usedRows =
-      shapes.length <= 1
-        ? rows > 1
-          ? rows - 1
-          : 1
-        : Math.ceil(Math.min(shapes.length, rows * COLUMNS) / (shapes.length === 2 ? 2 : COLUMNS));
 
     if (rows > 1 && usedRows < rows) {
       const bandTop = (rows - 1) * TILE;
@@ -466,46 +480,15 @@ export const stamps: GridDesign = {
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const padX = 76;
-    const padY = 88;
+    const { cells, usedRows } = tileGrid(rows, shapes.length, padX, 88);
 
-    if (shapes.length === 1) {
-      const foot = rows > 1 ? TILE : 0;
-      const availH = k.H - foot - 2 * padY;
-      const w = Math.min(W - 2 * padX, availH * 0.85);
-      const h = Math.min(availH, w * 1.15);
-      k.photo((W - w) / 2, padY + (availH - h) / 2, w, h, {
+    for (const [i, { x, y, w, h }] of cells.entries()) {
+      k.photo(x, y, w, h, {
         frame: "stamp",
         shadow: true,
-        rot: -1.5,
+        rot: (i % 2 === 0 ? -1 : 1) * 1.4,
       });
-    } else if (shapes.length > 1) {
-      // Every row sits strictly inside one Instagram TILE (1440px), so stamps are never sliced in half.
-      const cols = shapes.length === 2 ? 2 : COLUMNS;
-      const maxPhotoRows = rows === 3 && shapes.length <= 6 ? 2 : rows;
-      const gridRows = Math.min(maxPhotoRows, Math.ceil(shapes.length / cols));
-      const count = Math.min(shapes.length, cols * gridRows);
-      const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
-      const cellH = TILE - 2 * padY;
-
-      for (let i = 0; i < count; i++) {
-        const col = i % cols;
-        const row = Math.floor(i / cols);
-        const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
-        const y = row * TILE + padY;
-        k.photo(x, y, cellW, cellH, {
-          frame: "stamp",
-          shadow: true,
-          rot: (i % 2 === 0 ? -1 : 1) * 1.4,
-        });
-      }
     }
-
-    const usedRows =
-      shapes.length <= 1
-        ? rows > 1
-          ? rows - 1
-          : 1
-        : Math.ceil(Math.min(shapes.length, rows * COLUMNS) / (shapes.length === 2 ? 2 : COLUMNS));
 
     if (rows > 1 && usedRows < rows) {
       const bandTop = (rows - 1) * TILE;
@@ -526,6 +509,139 @@ export const stamps: GridDesign = {
         align: "right",
         lines: 1,
       });
+    }
+  },
+};
+
+function panoramaCard(k: Kit, x: number, y: number): void {
+  const meta = { font: "hanken", size: 50, caps: true, tracking: 0.14, lines: 1 } as const;
+  k.text(k.remark(), x, y + 100, WIDTH - 144, meta);
+  k.mark("line", x, y + 186, 200, 3, { color: "accent" });
+  k.title(x, y + 240, WIDTH - 144, { font: "bodoni", size: 240, leading: 0.95, lines: 3 });
+  k.text(k.words.when, x, y + TILE - 100, WIDTH - 144, { ...meta, anchor: "bottom" });
+}
+
+export const panorama: GridDesign = {
+  id: "grid-panorama",
+  name: "Panorama",
+  mood: "Full-width widescreen band and plates",
+  palette: "plaster",
+  backdrop: "paper",
+  film: "kodak_portra_400",
+  fonts: ["bodoni", "hanken"],
+  frame: "none",
+  titles: ["Panorama", "Horizon", "Exhibition"],
+  remarks: ["Series I", "Gallery", "Archive"],
+  draw: (k, shapes) => {
+    const rows = k.H / TILE;
+
+    if (rows === 1) {
+      panoramaCard(k, 72, 0);
+
+      if (shapes.length > 0) {
+        k.photo(WIDTH + 48, 84, 2 * WIDTH - 120, TILE - 168);
+      }
+
+      return;
+    }
+
+    if (rows === 2) {
+      if (shapes.length > 0) {
+        k.photo(0, 84, W, TILE - 168);
+      }
+
+      if (shapes.length === 2) {
+        k.photo(72, TILE + 84, 2 * WIDTH - 120, TILE - 168);
+      } else if (shapes.length >= 3) {
+        k.photo(64, TILE + 84, WIDTH - 128, TILE - 168);
+        k.photo(WIDTH + 64, TILE + 84, WIDTH - 128, TILE - 168);
+      }
+
+      panoramaCard(k, 2 * WIDTH + 72, TILE);
+
+      return;
+    }
+
+    // 3 rows: row 1 gallery plates, row 2 uninterrupted 3-post panorama, row 3 wide plate(s) + title card.
+    if (shapes.length === 1) {
+      k.photo(0, TILE + 84, W, TILE - 168);
+      panoramaCard(k, 2 * WIDTH + 72, 2 * TILE);
+
+      return;
+    }
+
+    if (shapes.length > 1) {
+      const topCount = Math.min(3, Math.max(1, shapes.length - 1));
+
+      for (let col = 0; col < topCount; col++) {
+        k.photo(col * WIDTH + 64, 84, WIDTH - 128, TILE - 168);
+      }
+
+      // Row 2: edge-to-edge 3-column horizontal panorama.
+      k.photo(0, TILE + 84, W, TILE - 168);
+
+      const left = shapes.length - topCount - 1;
+
+      if (left === 1) {
+        k.photo(64, 2 * TILE + 84, 2 * WIDTH - 128, TILE - 168);
+      } else if (left >= 2) {
+        k.photo(64, 2 * TILE + 84, WIDTH - 128, TILE - 168);
+        k.photo(WIDTH + 64, 2 * TILE + 84, WIDTH - 128, TILE - 168);
+      }
+    }
+
+    panoramaCard(k, 2 * WIDTH + 72, 2 * TILE);
+  },
+};
+
+export const swiss: GridDesign = {
+  id: "grid-swiss",
+  name: "Swiss index",
+  mood: "Numbered editorial grid on white",
+  palette: "newsstand",
+  backdrop: "plain",
+  film: "kodak_kodachrome_64",
+  fonts: ["archivo", "mono"],
+  frame: "none",
+  titles: ["INDEX", "CATALOGUE", "ARCHIVE"],
+  remarks: ["PLATE", "SERIES", "STUDY", "ENTRY", "NOTE", "PROOF", "FRAME", "PRINT", "SHEET"],
+  draw: (k, shapes) => {
+    const rows = k.H / TILE;
+    const pad = 56;
+    const slots = Math.min(shapes.length, rows * COLUMNS);
+
+    if (slots === 0) {
+      k.text("01", pad, 48, 220, { font: "archivo", size: 64, lines: 1, color: "accent" });
+      k.mark("line", pad, 134, WIDTH - 2 * pad, 4, { color: "ink" });
+      k.title(pad, 190, WIDTH - 2 * pad, { font: "archivo", size: 170, caps: true, lines: 2 });
+
+      return;
+    }
+
+    for (let i = 0; i < slots; i++) {
+      const col = i % COLUMNS;
+      const row = Math.floor(i / COLUMNS);
+      const tx = col * WIDTH;
+      const ty = row * TILE;
+      const num = k.number(i);
+      const label = i === 0 ? k.words.when : `${k.remark(i)} ${num}`;
+
+      k.text(num, tx + pad, ty + 46, 200, {
+        font: "archivo",
+        size: 62,
+        lines: 1,
+        color: i === 0 ? "accent" : "ink",
+      });
+      k.text(label, tx + 300, ty + 58, WIDTH - 300 - pad, {
+        font: "mono",
+        size: 38,
+        caps: true,
+        align: "right",
+        lines: 1,
+        color: "ink",
+      });
+      k.mark("line", tx + pad, ty + 130, WIDTH - 2 * pad, 3, { color: "ink" });
+      k.photo(tx + pad, ty + 158, WIDTH - 2 * pad, TILE - 158 - pad);
     }
   },
 };
