@@ -1,13 +1,23 @@
 import { describe, expect, test } from "vitest";
 import { contrast, mainColors, palettesFrom } from "../../src/lib/color";
+import { followPhoto } from "../../src/lib/designs";
 import { nameFiles } from "../../src/lib/export";
-import { focusOf, sourceRect } from "../../src/lib/focus";
+import { focusOf, panPhoto, photoPlacement, sourceRect } from "../../src/lib/focus";
 import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
-import { LAYOUTS, placesOf } from "../../src/lib/layouts";
+import {
+  GRID_LAYOUTS,
+  LAYOUTS,
+  customLayout,
+  gridCells,
+  mergeCells,
+  placesOf,
+  splitCell,
+} from "../../src/lib/layouts";
 import { DRAWINGS } from "../../src/lib/marks";
 import { PALETTES } from "../../src/lib/palettes";
-import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
+import { formatExif, formatShutter } from "../../src/lib/photos";
+import type { Doc, Layer, MarkLayer, PhotoLayer, TextLayer } from "../../src/lib/types";
 import { photo } from "./photo";
 
 const mark = (options: Partial<MarkLayer>): MarkLayer => ({
@@ -82,7 +92,17 @@ describe("focus", () => {
 test("ready places for photos stay on the slide and never lie on each other", () => {
   const area = { x: 1080, y: 0, w: 1080, h: 1350 };
 
-  for (const layout of LAYOUTS) {
+  for (const layout of [
+    ...LAYOUTS,
+    ...GRID_LAYOUTS,
+    customLayout(3, 2, 48, 24),
+    customLayout(3, 3, 60, 24, [
+      [0, 0, 2, 2],
+      [2, 0, 1, 1],
+      [2, 1, 1, 1],
+      [0, 2, 3, 1],
+    ]),
+  ]) {
     const places = placesOf(layout, area);
 
     for (const [i, { x, y, w, h }] of places.entries()) {
@@ -101,6 +121,108 @@ test("ready places for photos stay on the slide and never lie on each other", ()
       }
     }
   }
+});
+
+test("camera EXIF formats zoom lenses, prime lenses, and exact shutter speeds", () => {
+  expect(
+    formatExif({
+      camera: "FUJIFILM X100V",
+      lens: "23mm f/2",
+      focal: "23mm",
+      aperture: "f/2",
+      shutter: "1/500s",
+      iso: 400,
+    }),
+  ).toBe("FUJIFILM X100V · 23mm f/2 · f/2 · 1/500s · ISO 400");
+  // Zoom ranges keep the actual capture focal length.
+  expect(formatExif({ lens: "24-70mm f/2.8", focal: "70mm" })).toBe("24-70mm f/2.8 · 70mm");
+  expect(formatExif({ lens: "18-135mm", focal: "35mm" })).toBe("18-135mm · 35mm");
+  expect(formatExif({ lens: "50mm f/1.4" })).toBe("50mm f/1.4");
+  expect(formatExif({ focal: "50mm", aperture: "f/1.8" })).toBe("50mm · f/1.8");
+  expect(formatExif(undefined)).toBe("");
+
+  expect(formatShutter(1 / 3)).toBe("1/3s");
+  expect(formatShutter(0.35)).toBe("0.35s");
+  expect(formatShutter(0.8)).toBe("0.8s");
+  expect(formatShutter(0.6)).toBe("0.6s");
+  expect(formatShutter(0.25)).toBe("1/4s");
+  expect(formatShutter(1 / 500)).toBe("1/500s");
+  expect(formatShutter(2)).toBe("2s");
+});
+
+test("photo placement and panning stay aligned across cover, contain, flip and rotation", () => {
+  const inner = { x: 0, y: 0, w: 400, h: 400 };
+  const wide = { width: 800, height: 400 };
+
+  // Contain mode: 2:1 photo fits at 400x200, so vertical dragging moves it down with the pointer.
+  const contain = { fx: 0.5, fy: 0.5, zoom: 1, rot: 0, fit: "contain" as const };
+  const movedDown = panPhoto(contain, wide, inner, 0, 50);
+  expect(movedDown.fx).toBe(0.5);
+  expect(movedDown.fy).toBeCloseTo(0.75);
+  const { dest } = photoPlacement(wide, inner, { ...contain, ...movedDown });
+  expect(dest.y).toBeCloseTo(150);
+
+  // Contain mode zoomed in so photo overflows horizontally: dragging right shifts dest right.
+  const zoomed = { fx: 0.5, fy: 0.5, zoom: 2, rot: 0, fit: "contain" as const };
+  const before = photoPlacement(wide, inner, zoomed).dest.x;
+  const panned = panPhoto(zoomed, wide, inner, 40, 0);
+  const after = photoPlacement(wide, inner, { ...zoomed, ...panned }).dest.x;
+  expect(after - before).toBeCloseTo(40);
+
+  // Cover mode flipped horizontally reverses source crop movement so visual image follows pointer.
+  const normal = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 0 }, wide, inner, 40, 0);
+  const flipped = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 0, flipX: true }, wide, inner, 40, 0);
+  expect(normal.fx).toBeLessThan(0.5);
+  expect(flipped.fx).toBeGreaterThan(0.5);
+
+  // Rotated 90deg cover mode: dragging vertically moves along the photo's horizontal axis.
+  const rotated = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 90 }, wide, inner, 0, 40);
+  expect(rotated.fx).toBeLessThan(0.5);
+});
+
+test("automatic EXIF stamps update on swap, drop when EXIF disappears, and respect manual edits", () => {
+  const a = { ...photo("a", [1000, 1000]), exif: { camera: "Leica M6", iso: 400 } };
+  const b = { ...photo("b", [1000, 1000]), exif: { camera: "Nikon FM2", iso: 200 } };
+  const stripped = photo("c", [1000, 1000]);
+  const stamp = (text: string): TextLayer => ({
+    id: "stamp",
+    type: "text",
+    text,
+    x: 0,
+    y: 0,
+    w: 400,
+    rot: 0,
+    font: "mono",
+    size: 32,
+    color: "ink",
+    align: "center",
+    leading: 1.2,
+    tracking: 0,
+    caps: true,
+    anchor: "top",
+    lines: 1,
+    follows: { frame: "f1", exif: true },
+  });
+
+  const layers: Layer[] = [stamp("Leica M6 · ISO 400")];
+  followPhoto(layers, "f1", a, b);
+  expect((layers[0] as TextLayer).text).toBe("Nikon FM2 · ISO 200");
+
+  // Bound stamps update even if the previous photo had unrecovered metadata, and hold while recovery is pending.
+  const stale: Layer[] = [stamp("Old settings")];
+  followPhoto(stale, "f1", stripped, b, true);
+  expect((stale[0] as TextLayer).text).toBe("Nikon FM2 · ISO 200");
+  followPhoto(stale, "f1", b, stripped, true);
+  expect(stale).toHaveLength(1);
+
+  // Replacing with a stripped photo removes the bound auto-stamp once metadata is known absent.
+  followPhoto(layers, "f1", b, stripped);
+  expect(layers).toHaveLength(0);
+
+  // Manually detached text (follows deleted on user edit) is preserved across swaps.
+  const edited: Layer[] = [{ ...stamp("My custom note"), follows: undefined }];
+  followPhoto(edited, "f1", stripped, a);
+  expect((edited[0] as TextLayer).text).toBe("My custom note");
 });
 
 test("each drawing is offered once", () => {
@@ -179,4 +301,20 @@ test("files have safe names in the order of the slides", () => {
   expect(names[0]).toBe("ete-a-paris-2026-01.jpg");
   expect(names).toEqual(names.toSorted());
   expect(nameFiles("東京", slides)[0]!.name).toBe("carousel-01.jpg");
+});
+
+test("mergeCells expands cleanly over straddling spans and splitCell restores reading order", () => {
+  const start = gridCells(3, 3);
+  const first = mergeCells(start, 0, 1);
+  expect(first.merged).toEqual([0, 0, 2, 1]);
+  expect(first.cells).toHaveLength(8);
+
+  // Merging [0,0,2,1] with [1,1,1,1] must absorb [0,1,1,1] too so cells stay rectangular.
+  const second = mergeCells(first.cells, 0, 3);
+  expect(second.merged).toEqual([0, 0, 2, 2]);
+  expect(second.cells).toHaveLength(6);
+
+  const restored = splitCell(second.cells, second.focus);
+  expect(restored.cells).toEqual(start);
+  expect(restored.focus).toBe(0);
 });

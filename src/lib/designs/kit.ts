@@ -1,6 +1,7 @@
 import { cropLoss, focusOf } from "../focus";
 import { WIDTH } from "../formats";
 import { innerRect } from "../frames";
+import { formatExif } from "../photos";
 import { newId } from "../random";
 import type {
   BackdropKind,
@@ -122,26 +123,47 @@ function contrastOf(photo: PhotoMeta | undefined, part: PhotoPart): Paint {
   return area.reduce((sum, light) => sum + light, 0) / area.length > 0.66 ? "#141414" : "#ffffff";
 }
 
-/** After a frame gets another photo: corrects its date and colours, unless people have changed them. */
+/** After a frame gets another photo: corrects its date, EXIF and colours, unless people have changed them. */
 export function followPhoto(
   layers: Layer[],
   frame: string,
   before: PhotoMeta | undefined,
   after: PhotoMeta | undefined,
+  keepPendingExif = false,
 ): void {
+  const drop = new Set<string>();
+
   for (const layer of layers) {
     if (layer.type !== "text" || layer.follows?.frame !== frame) {
       continue;
     }
 
-    const { remark, part } = layer.follows;
+    const { remark, exif, part } = layer.follows;
 
     if (remark !== undefined && layer.text === captionOf(before, remark)) {
       layer.text = captionOf(after, remark);
     }
 
+    if (exif) {
+      const afterStamp = formatExif(after?.exif);
+
+      if (afterStamp) {
+        layer.text = afterStamp;
+      } else if (!keepPendingExif) {
+        drop.add(layer.id);
+      }
+    }
+
     if (part && layer.color === contrastOf(before, part)) {
       layer.color = contrastOf(after, part);
+    }
+  }
+
+  if (drop.size > 0) {
+    for (let i = layers.length - 1; i >= 0; i--) {
+      if (drop.has(layers[i]!.id)) {
+        layers.splice(i, 1);
+      }
     }
   }
 }

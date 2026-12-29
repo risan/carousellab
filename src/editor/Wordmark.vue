@@ -5,6 +5,8 @@ import AppLogo from "./AppLogo.vue";
 <template>
   <span class="brand flex items-center gap-2 whitespace-nowrap">
     <AppLogo class="size-8" />
-    <span class="font-wide text-lg leading-none font-extrabold sm:text-xl">Carousel Lab</span>
+    <span class="font-sans text-lg leading-none font-bold tracking-[-0.03em] sm:text-xl">
+      Carousel Lab
+    </span>
   </span>
 </template>

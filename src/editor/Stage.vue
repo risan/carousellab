@@ -10,6 +10,7 @@ import {
   watch,
 } from "vue";
 import { TILE, WIDTH, heightOf } from "../lib/formats";
+import { panPhoto } from "../lib/focus";
 import { cssFont } from "../lib/fonts";
 import { innerRect } from "../lib/frames";
 import { boundsOf, boxOf, layerAt, type Rect } from "../lib/geometry";
@@ -292,23 +293,8 @@ function pan(layer: PhotoLayer, dx: number, dy: number): void {
     return;
   }
 
-  const angle = (-layer.rot * Math.PI) / 180;
   const inner = innerRect(layer.frame, layer.w, layer.h);
-  const cover = Math.max(inner.w / meta.w, inner.h / meta.h) * layer.zoom;
-  const free = { x: meta.w * cover - inner.w, y: meta.h * cover - inner.h };
-  const by = {
-    x: dx * Math.cos(angle) - dy * Math.sin(angle),
-    y: dx * Math.sin(angle) + dy * Math.cos(angle),
-  };
-  const limit = (value: number) => Math.min(1, Math.max(0, value));
-
-  if (free.x > 1) {
-    layer.fx = limit(layer.fx - by.x / free.x);
-  }
-
-  if (free.y > 1) {
-    layer.fy = limit(layer.fy - by.y / free.y);
-  }
+  Object.assign(layer, panPhoto(layer, { width: meta.w, height: meta.h }, inner, dx, dy));
 }
 
 function startResize(event: PointerEvent, handle: Handle): void {
@@ -583,6 +569,10 @@ function onWrite(event: Event): void {
       setTitle(value);
     } else {
       layer.text = value;
+
+      if (layer.follows?.exif) {
+        delete layer.follows;
+      }
     }
   }
 }

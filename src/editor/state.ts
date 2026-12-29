@@ -22,7 +22,7 @@ import { boundsOf, type Rect } from "../lib/geometry";
 import { placesOf, type Layout } from "../lib/layouts";
 import { MARKS } from "../lib/marks";
 import { MONO, PALETTES } from "../lib/palettes";
-import { readPhoto, type Photo } from "../lib/photos";
+import { formatExif, readMetadata, readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
 import { drawPart, type Pictures } from "../lib/render";
 import {
@@ -34,7 +34,7 @@ import {
   saveProject,
   type Project,
 } from "../lib/store";
-import { forgetLayouts } from "../lib/text";
+import { forgetLayouts, layoutText } from "../lib/text";
 import type {
   Doc,
   FormatId,
@@ -347,6 +347,100 @@ function openDoc(value: Doc, added: Photo[], stamp?: string): void {
   problem.value = "";
 }
 
+const pendingExif = new Set<string>();
+
+/** Reconciles automatic camera EXIF stamps against their bound photo frames, dropping orphaned or empty ones. */
+function reconcileExifStamps(value: Doc): boolean {
+  const frames = new Map(
+    value.layers
+      .filter((layer): layer is PhotoLayer => layer.type === "photo")
+      .map((layer) => [layer.id, layer]),
+  );
+  let changed = false;
+
+  for (let i = value.layers.length - 1; i >= 0; i--) {
+    const layer = value.layers[i]!;
+
+    if (layer.type !== "text" || !layer.follows?.exif) {
+      continue;
+    }
+
+    const frame = frames.get(layer.follows.frame);
+
+    if (!frame || !frame.photo) {
+      value.layers.splice(i, 1);
+      changed = true;
+      continue;
+    }
+
+    if (pendingExif.has(frame.photo)) {
+      continue;
+    }
+
+    const stamp = formatExif(photos.get(frame.photo)?.meta.exif);
+
+    if (!stamp) {
+      value.layers.splice(i, 1);
+      changed = true;
+    } else if (layer.text !== stamp) {
+      layer.text = stamp;
+      clampLayerInCanvas(layer, value);
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+/** Lazily recovers camera EXIF from stored photo bytes for projects created before EXIF extraction. */
+async function recoverExif(stored: Photo[], mine: number): Promise<void> {
+  pendingExif.clear();
+
+  for (const photo of stored) {
+    if (photo.meta.exif === undefined) {
+      pendingExif.add(photo.meta.id);
+    }
+  }
+
+  let found = false;
+
+  for (const photo of stored) {
+    if (mine !== session) {
+      pendingExif.clear();
+
+      return;
+    }
+
+    if (!pendingExif.has(photo.meta.id)) {
+      continue;
+    }
+
+    const { exif } = await readMetadata(photo.blob);
+    pendingExif.delete(photo.meta.id);
+
+    if (mine !== session) {
+      pendingExif.clear();
+
+      return;
+    }
+
+    if (exif) {
+      photo.meta.exif = exif;
+      // Trigger shallowReactive Map update so Vue computed properties re-read EXIF.
+      photos.set(photo.meta.id, { ...photo, meta: { ...photo.meta, exif } });
+      found = true;
+    }
+  }
+
+  if (mine === session && doc.value) {
+    const updated = reconcileExifStamps(doc.value);
+
+    if (found || updated) {
+      redraw();
+    }
+  }
+}
+
 export async function openProject(id: string): Promise<void> {
   const mine = ++session;
 
@@ -377,6 +471,7 @@ export async function openProject(id: string): Promise<void> {
     }
 
     openDoc(value, stored, project.stamp);
+    void recoverExif(stored, mine);
 
     if (value.photos.some((photo) => !ids.has(photo))) {
       value.photos = value.photos.filter((photo) => ids.has(photo));
@@ -387,6 +482,7 @@ export async function openProject(id: string): Promise<void> {
         }
       }
 
+      reconcileExifStamps(value);
       say("Your browser has lost some photos of this project. Their frames are empty now.");
     }
   } catch (error) {
@@ -788,7 +884,8 @@ export function removePhoto(id: string): void {
   value.photos = value.photos.filter((photo) => photo !== id);
 
   if (value.touched) {
-    for (const layer of value.layers) {
+    // Snapshot layers because putPhoto -> followPhoto may splice out bound EXIF stamps.
+    for (const layer of value.layers.slice()) {
       if (layer.type === "photo" && layer.photo === id) {
         putPhoto(layer, null);
       }
@@ -801,8 +898,17 @@ export function removePhoto(id: string): void {
 }
 
 function putPhoto(layer: PhotoLayer, id: string | null): void {
+  const value = doc.value!;
   const metaOf = (photo: string | null) => (photo ? photos.get(photo)?.meta : undefined);
-  followPhoto(doc.value!.layers, layer.id, metaOf(layer.photo), metaOf(id));
+  const keepPending = Boolean(id && pendingExif.has(id));
+  followPhoto(value.layers, layer.id, metaOf(layer.photo), metaOf(id), keepPending);
+
+  for (const other of value.layers) {
+    if (other.type === "text" && other.follows?.exif && other.follows.frame === layer.id) {
+      clampLayerInCanvas(other, value);
+    }
+  }
+
   layer.photo = id;
   layer.zoom = 1;
   refocus(layer);
@@ -856,7 +962,8 @@ export function movePhoto(from: number, to: number): void {
   const isFree = (id: string) => !locked.includes(id);
   const [free, moved] = [before.filter(isFree), after.filter(isFree)];
 
-  for (const layer of value.layers) {
+  // Snapshot layers because putPhoto -> followPhoto may splice out bound EXIF stamps.
+  for (const layer of value.layers.slice()) {
     if (layer.type === "photo" && layer.photo && isFree(layer.photo)) {
       const next = moved[free.indexOf(layer.photo)]!;
 
@@ -948,6 +1055,115 @@ export function addMark(mark: MarkKind): void {
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
 }
 
+/** Nudges a text layer (accounting for rotated & padded bounds) strictly inside the canvas. */
+function clampLayerInCanvas(layer: TextLayer, value: Doc, margin = 16): void {
+  const canvasW = value.slides * WIDTH;
+  const canvasH = heightOf(value);
+  const padX = layer.bg ? layer.size * 0.36 : 0;
+  const padY = layer.bg ? layer.size * 0.22 : 0;
+  const box = boundsOf(layer);
+
+  if (box.x - padX < margin) {
+    layer.x += margin - (box.x - padX);
+  } else if (box.x + box.w + padX > canvasW - margin) {
+    layer.x -= box.x + box.w + padX - (canvasW - margin);
+  }
+
+  if (box.y - padY < margin) {
+    layer.y += margin - (box.y - padY);
+  } else if (box.y + box.h + padY > canvasH - margin) {
+    layer.y -= box.y + box.h + padY - (canvasH - margin);
+  }
+}
+
+/** Places a crisp monospace camera EXIF stamp aligned with the photo, clamped inside the canvas and guaranteed readable. */
+export function stampExif(layer: PhotoLayer): void {
+  const meta = layer.photo ? photos.get(layer.photo)?.meta : undefined;
+  const text = formatExif(meta?.exif);
+
+  if (!text) {
+    return;
+  }
+
+  const value = doc.value!;
+  const canvasW = value.slides * WIDTH;
+  const canvasH = heightOf(value);
+  const size = Math.round(Math.max(24, Math.min(44, layer.w * 0.036)));
+  const w = Math.max(220, Math.min(Math.max(layer.w - 32, 320), canvasW - 32, 920));
+  const draft: TextLayer = {
+    id: newId(),
+    type: "text",
+    text,
+    x: 0,
+    y: 0,
+    w,
+    rot: layer.rot,
+    font: "mono",
+    size,
+    color: "#ffffff",
+    align: "center",
+    leading: 1.2,
+    tracking: 0.04,
+    caps: true,
+    anchor: "top",
+    lines: 2,
+    follows: { frame: layer.id, exif: true },
+  };
+  const measured = layoutText(draft);
+  const rad = (layer.rot * Math.PI) / 180;
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  const belowOffset = layer.h / 2 + 18 + measured.height / 2;
+  const belowX = Math.max(16, Math.min(canvasW - w - 16, cx - Math.sin(rad) * belowOffset - w / 2));
+  const belowY = cy + Math.cos(rad) * belowOffset - measured.height / 2;
+  const fitsBelow =
+    Math.abs(layer.rot) < 0.5 &&
+    (value.backdrop === "plain" || value.backdrop === "paper") &&
+    belowY >= 16 &&
+    belowY + measured.height <= canvasH - 16 &&
+    belowX >= 16 &&
+    belowX + w <= canvasW - 16;
+
+  // Only place unboxed text below the photo if nothing (photos, marks, text) sits behind that rectangle.
+  const hasOverlapBelow =
+    fitsBelow &&
+    value.layers.some((other) => {
+      if (other.id === layer.id) {
+        return false;
+      }
+
+      const box = boundsOf(other);
+
+      return (
+        box.x < belowX + w + 8 &&
+        box.x + box.w > belowX - 8 &&
+        box.y < belowY + measured.height + 8 &&
+        box.y + box.h > belowY - 8
+      );
+    });
+
+  if (fitsBelow && !hasOverlapBelow && contrast(value.palette.paper, value.palette.ink) >= 4.5) {
+    const placed: TextLayer = { ...draft, x: belowX, y: belowY, color: "ink", anchor: "top" };
+    clampLayerInCanvas(placed, value);
+    add(placed);
+
+    return;
+  }
+
+  // Place cleanly inside the rotated photo's lower margin with a contrasting pill and clamped rotated bounds.
+  const insideOffset = Math.max(0, layer.h / 2 - measured.height / 2 - 26);
+  const placed: TextLayer = {
+    ...draft,
+    x: cx - Math.sin(rad) * insideOffset - w / 2,
+    y: cy + Math.cos(rad) * insideOffset - measured.height / 2,
+    color: "#ffffff",
+    bg: "rgb(15 15 15 / 0.78)",
+    anchor: "top",
+  };
+  clampLayerInCanvas(placed, value);
+  add(placed);
+}
+
 /** The photos that are in no frame. */
 const unused = (value: Doc): string[] =>
   value.photos.filter(
@@ -1017,14 +1233,30 @@ export function useLayout(layout: Layout): void {
     return layer;
   });
   const rest = value.layers.filter((layer) => !here.some(({ id }) => id === layer.id));
-  // Where the photos were before, but always behind the words of the slide.
-  const words = rest.findIndex((layer) => layer.type === "text" && isIn(layer));
-  const before = here[0] && value.layers[value.layers.indexOf(here[0]) - 1];
-  const at = Math.min(
-    words < 0 ? rest.length : words,
-    here[0] ? (before ? rest.indexOf(before) + 1 : 0) : rest.length,
+  const keptFrameIds = new Set(frames.map(({ id }) => id));
+  const removedFrameIds = new Set(here.map(({ id }) => id).filter((id) => !keptFrameIds.has(id)));
+  // Drop automatic EXIF stamps whose photo frames were removed by the layout change.
+  const cleaned = rest.filter(
+    (layer) =>
+      !(layer.type === "text" && layer.follows?.exif && removedFrameIds.has(layer.follows.frame)),
   );
-  value.layers = rest.toSpliced(at, 0, ...frames);
+  // Place replacement frames above opaque structural template backdrops (blocks, filmstrips) but behind words and foreground artwork.
+  const isBackdropMark = (layer: Layer) =>
+    layer.type === "mark" && (layer.mark === "block" || layer.mark === "filmstrip");
+  let lastBackdrop = -1;
+
+  for (let i = 0; i < cleaned.length; i++) {
+    if (isIn(cleaned[i]!) && isBackdropMark(cleaned[i]!)) {
+      lastBackdrop = i;
+    }
+  }
+
+  const words = cleaned.findIndex((layer) => layer.type === "text" && isIn(layer));
+  const before = here[0] && value.layers[value.layers.indexOf(here[0]) - 1];
+  const base = here[0] ? (before ? cleaned.indexOf(before) + 1 : 0) : cleaned.length;
+  const aboveBackdrops = Math.max(base, lastBackdrop + 1);
+  const at = words < 0 ? aboveBackdrops : Math.min(words, aboveBackdrops);
+  value.layers = cleaned.toSpliced(at, 0, ...frames);
   selectedId.value = undefined;
   commit();
 
@@ -1099,7 +1331,11 @@ export function toggleLock(layer: Layer): void {
 
 export function removeLayer(id = selectedId.value): void {
   const value = doc.value!;
-  value.layers = value.layers.filter((layer) => layer.id !== id);
+  value.layers = value.layers.filter(
+    (layer) =>
+      layer.id !== id &&
+      !(layer.type === "text" && layer.follows?.exif && layer.follows.frame === id),
+  );
   selectedId.value = undefined;
   commit();
 }
@@ -1154,7 +1390,7 @@ export function fillGrid(layer: PhotoLayer, part: "post" | "row" | "grid"): void
 }
 
 function fill(layer: PhotoLayer, box: Rect): void {
-  Object.assign(layer, box, { rot: 0, frame: "none", shadow: false, zoom: 1 });
+  Object.assign(layer, box, { rot: 0, frame: "none", shadow: false, zoom: 1, fit: undefined });
   refocus(layer);
   commit();
 }
@@ -1226,6 +1462,7 @@ export function removeSlide(slide: number): void {
   }
 
   value.slides--;
+  reconcileExifStamps(value);
   selectedId.value = undefined;
   commit();
 }

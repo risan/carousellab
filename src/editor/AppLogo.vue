@@ -1,60 +1,56 @@
 <script setup lang="ts">
-/** Where the letters stand. The two outside of the logo come into sight when it swipes. */
-const LETTERS = [-24, 0, 24];
-const LETTER = "M16.51 8.04A6 6 0 1 0 16.51 15.96";
+import { useId } from "vue";
+
+const id = useId();
+const slidesId = `logo-slides-${id}`;
+/** Two panoramic copies side by side so the sun and horizon glide continuously across the seam. */
+const PANES = [0, 24];
+const HORIZON = "M0 15.2C4.5 12.8 8.5 13 12 14.6C15.5 16.2 19.5 16.4 24 15.2V24H0Z";
+const RIDGE = "M0 17.8C5 16.2 8.8 16.4 12 17.4C15.2 18.4 19 18.6 24 17.8V24H0Z";
 </script>
 
 <!--
-  The letter C on two slides. public/icon.svg has the same shapes. When the page opens, the slides swipe on by one
-  letter. Under the pointer, they do it once more. The letters are also cut out of the colours below them. Otherwise
-  a thin dark line shows where a letter ends at the fold.
+  Two symmetrical portrait slides with a centered vermilion sun and warm golden-hour horizon flowing across the seam.
+  Warm apricot horizon + deep burgundy base stay distinct from both blush and white page backgrounds at any size.
 -->
 <template>
   <svg class="block shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-    <clipPath id="logo-slides">
-      <rect x="1" y="1.5" width="10.5" height="21" rx="2" />
-      <rect x="12.5" y="1.5" width="10.5" height="21" rx="2" />
-    </clipPath>
-    <mask id="logo-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
-      <path d="M0 0h24v24H0Z" fill="white" />
-      <g class="letters" stroke="black">
-        <path v-for="x in LETTERS" :key="x" :transform="`translate(${x})`" :d="LETTER" />
-      </g>
-    </mask>
-    <g clip-path="url(#logo-slides)">
-      <g mask="url(#logo-cut)">
-        <path class="fill-plum" d="M0 0h12v24H0Z" />
-        <path class="fill-tomato" d="M12 0h12v24H12Z" />
-      </g>
-      <g class="letters stroke-rose">
-        <path v-for="x in LETTERS" :key="x" :transform="`translate(${x})`" :d="LETTER" />
+    <defs>
+      <clipPath :id="slidesId">
+        <rect x="1.4" y="2.6" width="9.8" height="18.8" rx="2.2" />
+        <rect x="12.8" y="2.6" width="9.8" height="18.8" rx="2.2" />
+      </clipPath>
+    </defs>
+    <g :clip-path="`url(#${slidesId})`">
+      <rect x="0" y="0" width="24" height="24" class="fill-plum" />
+      <g class="scene">
+        <g v-for="offset in PANES" :key="offset" :transform="`translate(${offset})`">
+          <circle cx="12" cy="9.4" r="4.1" class="fill-tomato" />
+          <path :d="HORIZON" fill="#f2a26b" />
+          <path :d="RIDGE" fill="#5e162b" />
+        </g>
       </g>
     </g>
   </svg>
 </template>
 
 <style scoped>
-.letters {
-  fill: none;
-  stroke-width: 4.6;
-}
-
 @media (prefers-reduced-motion: no-preference) {
-  .letters {
-    animation: swipe 0.8s 0.25s cubic-bezier(0.65, 0, 0.2, 1) backwards;
-    transition: transform 0.6s cubic-bezier(0.65, 0, 0.2, 1);
+  .scene {
+    animation: glide 0.9s 0.2s cubic-bezier(0.65, 0, 0.2, 1) backwards;
+    transition: transform 0.7s cubic-bezier(0.65, 0, 0.2, 1);
   }
 
   @media (hover: hover) {
-    .brand:hover .letters {
+    .brand:hover .scene {
       transform: translateX(-24px);
     }
   }
 }
 
-@keyframes swipe {
+@keyframes glide {
   from {
-    transform: translateX(24px);
+    transform: translateX(-10px);
   }
 }
 </style>

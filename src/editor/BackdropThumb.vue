@@ -8,9 +8,14 @@ const props = defineProps<{ kind: BackdropKind }>();
 const LARGE: BackdropKind[] = [
   "torn",
   "crumple",
+  "wash",
+  "columns",
+  "flow",
   "contours",
   "halftone",
   "terrazzo",
+  "glow",
+  "arches",
   "blocks",
   "circles",
   "split",
@@ -28,7 +33,7 @@ function draw(): void {
   const context = canvas.value.getContext("2d")!;
   // Fine lines and dots would not be seen in a picture of the whole slide.
   const zoom = LARGE.includes(props.kind) ? 1 : 2.4;
-  const [width, height, scale] = [1620 / zoom, 1080 / zoom, 0.14 * zoom];
+  const [width, height, scale] = [1620 / zoom, 1080 / zoom, 0.2 * zoom];
   context.setTransform(scale, 0, 0, scale, 0, 0);
   const first = value.photos[0];
   drawBackdrop(context, {
@@ -50,8 +55,8 @@ watch(version, draw);
 <template>
   <canvas
     ref="canvas"
-    width="226"
-    height="151"
+    width="324"
+    height="216"
     class="block w-full rounded-[0.6rem] border border-black/8"
   />
 </template>

@@ -322,3 +322,132 @@ test("a framed photo fades as a whole", async ({ page }) => {
     expect(Math.abs(value - (full[i]! + 255) / 2)).toBeLessThan(4);
   }
 });
+
+test("custom grid builder merges and splits cells with keyboard focus and exact geometry", async ({
+  page,
+}) => {
+  await page.goto("/create");
+  await page.getByRole("button", { name: "or build your own from scratch" }).click();
+  await openTool(page, "Photos");
+  await page.locator("input[type=file]").setInputFiles(PHOTOS);
+  await withoutFilm(page);
+
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: "Custom grid" }).click();
+  await page.getByRole("button", { name: "More columns" }).click();
+  // Merge cells 1 and 2 into a 2x1 hero slot (leaving 5 non-overlapping slots in a 3x2 grid).
+  const first = page.getByRole("button", { name: "Cell 1, row 1, column 1, 1 by 1" });
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Cell 2, row 1, column 2, 1 by 1" }).click();
+  const merged = page.getByRole("button", { name: "Cell 1, row 1, column 1, 2 by 1" });
+  await expect(merged).toBeFocused();
+  // Splitting restores all 6 cells and focuses the top-left restored cell; then merge again to apply.
+  await merged.click();
+  await expect(page.getByRole("button", { name: /Apply 3×2 grid \(6 slots\)/ })).toBeVisible();
+  await first.click();
+  await page.getByRole("button", { name: "Cell 2, row 1, column 2, 1 by 1" }).click();
+  await expect(merged).toBeFocused();
+  await page.getByRole("button", { name: /Apply 3×2 grid \(5 slots\)/ }).click();
+
+  await openTool(page, "Layers");
+  await expect(page.getByRole("listitem")).toHaveCount(5);
+  // First slot spans two columns: (1080 - 144 + 24) * 2/3 - 24 = 616px exact.
+  await page
+    .getByRole("button", { name: /^Choose / })
+    .last()
+    .click();
+  await page.getByText("Place and size").click();
+  expect(Number(await number(page, "Width").inputValue())).toBe(616);
+});
+
+test("photo adjustments work without canvas filters, flip mirrors pixels, and EXIF requires real metadata", async ({
+  page,
+}) => {
+  // Simulate Safari without Canvas 2D context.filter support.
+  await page.addInitScript(() => {
+    Object.defineProperty(CanvasRenderingContext2D.prototype, "filter", {
+      get: () => undefined,
+      set: () => {},
+      configurable: true,
+    });
+  });
+
+  await start(page, PHOTOS.slice(0, 1), "gallery");
+  await withoutFilm(page);
+  await clickSlide(page, 0.5, 0.4);
+
+  // Stripped fixture has no EXIF, so the camera stamp button must not fabricate settings.
+  await expect(page.getByRole("button", { name: "Add camera EXIF stamp" })).toBeDisabled();
+  await expect(page.getByText("No camera EXIF metadata in this photo.")).toBeVisible();
+
+  const sampleAt = async (rx: number, ry: number) =>
+    page
+      .getByTestId("stage")
+      .locator("canvas")
+      .first()
+      .evaluate(
+        (canvas: HTMLCanvasElement, [x, y]) => {
+          const { data } = canvas
+            .getContext("2d")!
+            .getImageData(Math.round(canvas.width * x!), Math.round(canvas.height * y!), 1, 1);
+
+          return [...data].slice(0, 3);
+        },
+        [rx, ry] as const,
+      );
+
+  const before = await sampleAt(0.5, 0.4);
+  await page.getByText("Light and colour").click();
+  await page.getByLabel("Exposure").fill("40");
+  await expect.poll(async () => (await sampleAt(0.5, 0.4))[0]!).toBeGreaterThan(before[0]! + 15);
+  await page.getByLabel("Warmth").fill("40");
+  await expect
+    .poll(async () => {
+      const [r, , b] = await sampleAt(0.5, 0.4);
+
+      return r! - b!;
+    })
+    .toBeGreaterThan(before[0]! - before[2]! + 12);
+  await page.getByRole("button", { name: "Reset light and colour" }).click();
+  await expect
+    .poll(async () => Math.abs((await sampleAt(0.5, 0.4))[0]! - before[0]!))
+    .toBeLessThan(4);
+
+  // Flip mirrors pixels horizontally (wide.jpg has distinct left vs right colours).
+  const leftBefore = await sampleAt(0.25, 0.45);
+  const rightBefore = await sampleAt(0.75, 0.45);
+  await page.getByRole("button", { name: "Flip horizontally" }).click();
+  await expect
+    .poll(async () => {
+      const leftAfter = await sampleAt(0.25, 0.45);
+
+      return Math.abs(leftAfter[0]! - rightBefore[0]!) + Math.abs(leftAfter[2]! - rightBefore[2]!);
+    })
+    .toBeLessThan(
+      Math.abs(leftBefore[0]! - rightBefore[0]!) + Math.abs(leftBefore[2]! - rightBefore[2]!) + 25,
+    );
+
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Fit", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+
+  // Text highlight picks a fixed contrasting colour for fixed White text so palette changes never hide it.
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: /A caption/ }).click();
+  await page
+    .getByRole("group", { name: "Text colour" })
+    .getByRole("button", { name: "White" })
+    .click();
+  await page.getByLabel("Background highlight").check();
+  await page.getByLabel("Soft shadow").check();
+  await openTool(page, "Colour");
+  await page.getByRole("button", { name: "White on black" }).click();
+  await openTool(page, "Layers");
+  await page.getByRole("button", { name: "Choose Caption" }).click();
+  await expect(
+    page.getByRole("group", { name: "Highlight colour" }).getByRole("button", { name: "White" }),
+  ).toHaveAttribute("aria-pressed", "false");
+});

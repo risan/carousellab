@@ -1,6 +1,7 @@
 import { Zip, ZipPassThrough } from "fflate";
 import { toBlob } from "./canvas";
 import { PREVIEW, developPhoto } from "./darkroom";
+import { photoPlacement } from "./focus";
 import { WIDTH, partsOf, postHeightOf } from "./formats";
 import { innerRect } from "./frames";
 import { decode, type Photo } from "./photos";
@@ -18,9 +19,9 @@ const keyOf = (doc: Doc, layer: PhotoLayer) => `${layer.photo}|${filmOf(doc, lay
 /** The size a photo needs, so that no frame shows it larger than it is. */
 function neededSide(layer: PhotoLayer, photo: Pick<PhotoMeta, "w" | "h">, scale: number): number {
   const inner = innerRect(layer.frame, layer.w, layer.h);
-  const cover = Math.max(inner.w / photo.w, inner.h / photo.h) * layer.zoom * scale;
+  const { scale: fit } = photoPlacement({ width: photo.w, height: photo.h }, inner, layer);
 
-  return Math.min(1, cover) * Math.max(photo.w, photo.h);
+  return Math.min(1, fit * scale) * Math.max(photo.w, photo.h);
 }
 
 /** How many pixels of photos stay in memory for the next frames. A pixel takes 4 bytes. */

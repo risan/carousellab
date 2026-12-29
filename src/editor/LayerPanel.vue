@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
-import { FONTS, cssFont } from "../lib/fonts";
+import { contrast as contrastRatio } from "../lib/color";
 import { FAVORITES } from "../lib/films";
+import { FONTS, cssFont } from "../lib/fonts";
 import { FRAMES } from "../lib/frames";
 import { MARKS } from "../lib/marks";
-import type { FrameKind, PhotoLayer, TextLayer } from "../lib/types";
+import { formatExif } from "../lib/photos";
+import { colorOf } from "../lib/render";
+import type { FrameKind, Paint, PhotoAdjust, PhotoLayer, TextLayer } from "../lib/types";
 import FrameThumb from "./FrameThumb.vue";
 import Icon from "./Icon.vue";
 import PaintPicker from "./PaintPicker.vue";
@@ -15,11 +18,13 @@ import {
   commit,
   doc,
   fillGrid,
+  photos,
   refocus,
   selected,
   selectedId,
   setTitle,
   spanSlides,
+  stampExif,
   toggleLock,
 } from "./state";
 
@@ -31,8 +36,77 @@ const photo = computed(() => (selected.value?.type === "photo" ? selected.value 
 const text = computed(() => (selected.value?.type === "text" ? selected.value : undefined));
 const mark = computed(() => (selected.value?.type === "mark" ? selected.value : undefined));
 const name = computed(() =>
-  photo.value ? "Photo" : text.value ? "Text" : MARKS[mark.value!.mark].name,
+  photo.value ? "Photo" : text.value ? "Text" : (MARKS[mark.value!.mark]?.name ?? "Drawing"),
 );
+const photoExif = computed(() => {
+  const id = photo.value?.photo;
+
+  return id ? formatExif(photos.get(id)?.meta.exif) : "";
+});
+const hasAdjust = computed(() => {
+  const a = photo.value?.adjust;
+
+  return Boolean(a && (a.exposure || a.contrast || a.warmth));
+});
+
+const exposure = computed({
+  get: () => photo.value?.adjust?.exposure ?? 0,
+  set: (v) => setAdjust("exposure", v),
+});
+const contrast = computed({
+  get: () => photo.value?.adjust?.contrast ?? 0,
+  set: (v) => setAdjust("contrast", v),
+});
+const warmth = computed({
+  get: () => photo.value?.adjust?.warmth ?? 0,
+  set: (v) => setAdjust("warmth", v),
+});
+
+function setAdjust(key: keyof PhotoAdjust, value: number): void {
+  const layer = photo.value;
+
+  if (!layer) {
+    return;
+  }
+
+  const next: PhotoAdjust = { ...layer.adjust, [key]: value || undefined };
+
+  if (!next.exposure && !next.contrast && !next.warmth) {
+    delete layer.adjust;
+  } else {
+    layer.adjust = next;
+  }
+}
+
+function resetAdjust(): void {
+  if (photo.value) {
+    delete photo.value.adjust;
+    commit();
+  }
+}
+
+function setFit(layer: PhotoLayer, fit: "cover" | "contain"): void {
+  if ((layer.fit ?? "cover") === fit) {
+    return;
+  }
+
+  layer.fit = fit === "cover" ? undefined : "contain";
+  layer.zoom = 1;
+
+  if (fit === "contain") {
+    layer.fx = 0.5;
+    layer.fy = 0.5;
+  } else {
+    refocus(layer);
+  }
+
+  commit();
+}
+
+function toggleFlip(layer: PhotoLayer, axis: "flipX" | "flipY"): void {
+  layer[axis] = layer[axis] ? undefined : true;
+  commit();
+}
 
 function chooseFrame(layer: PhotoLayer, frame: FrameKind): void {
   layer.frame = frame;
@@ -46,11 +120,36 @@ function write(layer: TextLayer, value: string): void {
     setTitle(value);
   } else {
     layer.text = value;
+
+    if (layer.follows?.exif) {
+      delete layer.follows;
+    }
   }
 }
 
 function set<K extends keyof TextLayer>(layer: TextLayer, key: K, value: TextLayer[K]): void {
   layer[key] = value;
+  commit();
+}
+
+function toggleTextBg(layer: TextLayer): void {
+  if (layer.bg) {
+    delete layer.bg;
+  } else {
+    const palette = doc.value!.palette;
+    const fg = colorOf(layer.color, palette);
+    const isRole = layer.color in palette;
+    // Fixed-colour text gets a fixed background so switching palettes never hides it.
+    const choices: Paint[] = isRole
+      ? ["paper", "ink", "#ffffff", "#141414"]
+      : ["#ffffff", "#141414"];
+    layer.bg = choices.reduce((best, candidate) =>
+      contrastRatio(fg, colorOf(candidate, palette)) > contrastRatio(fg, colorOf(best, palette))
+        ? candidate
+        : best,
+    );
+  }
+
   commit();
 }
 
@@ -69,6 +168,7 @@ const ALIGN = [
   ["center", "alignCenter"],
   ["right", "alignRight"],
 ] as const;
+const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 </script>
 
 <template>
@@ -107,14 +207,87 @@ const ALIGN = [
         :shown="`${photo.zoom.toFixed(1)}×`"
       />
 
+      <div class="grid grid-cols-[1fr_auto_auto] gap-2">
+        <div class="grid grid-cols-2 gap-1 rounded-xl bg-petal p-1">
+          <button
+            type="button"
+            class="h-8 rounded-lg text-sm font-semibold"
+            :class="(photo.fit ?? 'cover') === 'cover' && 'bg-white shadow-sm'"
+            :aria-pressed="(photo.fit ?? 'cover') === 'cover'"
+            @click="setFit(photo, 'cover')"
+          >
+            Fill
+          </button>
+          <button
+            type="button"
+            class="h-8 rounded-lg text-sm font-semibold"
+            :class="photo.fit === 'contain' && 'bg-white shadow-sm'"
+            :aria-pressed="photo.fit === 'contain'"
+            @click="setFit(photo, 'contain')"
+          >
+            Fit
+          </button>
+        </div>
+        <button
+          type="button"
+          class="choice grid size-10 place-items-center bg-petal"
+          aria-label="Flip horizontally"
+          title="Flip horizontally"
+          :aria-pressed="Boolean(photo.flipX)"
+          @click="toggleFlip(photo, 'flipX')"
+        >
+          <Icon name="flipH" />
+        </button>
+        <button
+          type="button"
+          class="choice grid size-10 place-items-center bg-petal"
+          aria-label="Flip vertically"
+          title="Flip vertically"
+          :aria-pressed="Boolean(photo.flipY)"
+          @click="toggleFlip(photo, 'flipY')"
+        >
+          <Icon name="flipV" />
+        </button>
+      </div>
+
+      <details class="group border-t border-line pt-4">
+        <summary class="heading flex items-center justify-between">
+          <span>
+            Light and colour
+            <span v-if="hasAdjust" class="ml-1 font-normal text-tomato">•</span>
+          </span>
+          <Icon name="down" class="transition-transform group-open:rotate-180" />
+        </summary>
+        <div class="grid gap-1.5 pt-3">
+          <Slider
+            v-model="exposure"
+            label="Exposure"
+            :min="-50"
+            :max="50"
+            :shown="signed(exposure)"
+          />
+          <Slider
+            v-model="contrast"
+            label="Contrast"
+            :min="-50"
+            :max="50"
+            :shown="signed(contrast)"
+          />
+          <Slider v-model="warmth" label="Warmth" :min="-50" :max="50" :shown="signed(warmth)" />
+          <button v-if="hasAdjust" type="button" class="btn btn-soft mt-1" @click="resetAdjust">
+            Reset light and colour
+          </button>
+        </div>
+      </details>
+
       <div class="grid gap-2.5">
         <h3 class="heading">Frame</h3>
-        <div class="grid grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-4 items-start gap-2.5">
           <button
             v-for="(label, frame) in FRAMES"
             :key="frame"
             type="button"
-            class="choice text-center"
+            class="choice p-0.5 text-center"
             :aria-pressed="photo.frame === frame"
             @click="chooseFrame(photo, frame as FrameKind)"
           >
@@ -122,7 +295,7 @@ const ALIGN = [
             <span class="mt-1 block text-[0.8125rem] leading-tight">{{ label }}</span>
           </button>
         </div>
-        <label class="flex min-h-9 items-center gap-2.5 text-sm">
+        <label class="mt-1 flex min-h-9 items-center gap-2.5 border-t border-line pt-3 text-sm">
           <input
             v-model="photo.shadow"
             type="checkbox"
@@ -160,6 +333,16 @@ const ALIGN = [
             {{ count }} {{ count === 1 ? "slide" : "slides" }}
           </button>
         </div>
+      </div>
+
+      <div v-if="photo.photo" class="grid gap-1.5">
+        <button type="button" class="btn btn-soft" :disabled="!photoExif" @click="stampExif(photo)">
+          <Icon name="camera" />
+          Add camera EXIF stamp
+        </button>
+        <p class="truncate px-1 text-xs text-plum-soft">
+          {{ photoExif || "No camera EXIF metadata in this photo." }}
+        </p>
       </div>
 
       <div class="grid gap-2.5">
@@ -200,14 +383,16 @@ const ALIGN = [
 
       <div class="grid gap-2">
         <h3 class="heading">Font</h3>
-        <div class="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto p-1">
+        <div
+          class="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-line bg-petal/35 p-1.5"
+        >
           <button
             v-for="(font, id) in FONTS"
             :key="id"
             type="button"
-            class="choice h-11 truncate bg-petal px-3 text-left"
+            class="choice h-10 truncate bg-white px-2.5 text-left"
             :aria-pressed="text.font === id"
-            :style="{ font: cssFont(String(id), 19) }"
+            :style="{ font: cssFont(String(id), 17) }"
             @click="set(text, 'font', String(id))"
           >
             {{ font.name }}
@@ -215,9 +400,31 @@ const ALIGN = [
         </div>
       </div>
 
-      <PaintPicker v-model="text.color" />
+      <PaintPicker v-model="text.color" label="Text colour" />
 
-      <div class="flex gap-2">
+      <div class="grid gap-2.5">
+        <label class="flex min-h-8 items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            class="size-5 accent-plum"
+            :checked="Boolean(text.bg)"
+            @change="toggleTextBg(text)"
+          />
+          Background highlight
+        </label>
+        <PaintPicker v-if="text.bg" v-model="text.bg" label="Highlight colour" />
+        <label class="flex min-h-8 items-center gap-2.5 text-sm">
+          <input
+            type="checkbox"
+            class="size-5 accent-plum"
+            :checked="Boolean(text.shadow)"
+            @change="set(text, 'shadow', !text.shadow || undefined)"
+          />
+          Soft shadow
+        </label>
+      </div>
+
+      <div class="flex items-center gap-2">
         <button
           v-for="[align, icon] in ALIGN"
           :key="align"
@@ -229,6 +436,7 @@ const ALIGN = [
         >
           <Icon :name="icon" />
         </button>
+        <span class="h-6 w-px bg-line" aria-hidden="true" />
         <button
           type="button"
           class="choice h-10 flex-1 bg-petal font-semibold"

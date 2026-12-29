@@ -1,7 +1,7 @@
 import { toBlob } from "./canvas";
 import { mainColors } from "./color";
 import { newId } from "./random";
-import type { PhotoMeta } from "./types";
+import type { PhotoExif, PhotoMeta } from "./types";
 
 export interface Photo {
   meta: PhotoMeta;
@@ -26,20 +26,123 @@ async function readable(file: File): Promise<{ blob: Blob; bitmap: ImageBitmap }
   }
 }
 
-async function dayOf(file: File): Promise<string | undefined> {
+export function formatShutter(seconds: number): string | undefined {
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    return undefined;
+  }
+
+  if (seconds < 0.5) {
+    const denom = Math.max(2, Math.round(1 / seconds));
+
+    if (Math.abs(1 / denom - seconds) / seconds <= 0.04) {
+      return `1/${denom}s`;
+    }
+  }
+
+  const rounded = Number(seconds.toFixed(seconds < 1 ? 2 : 1));
+
+  return `${rounded}s`;
+}
+
+function cleanCamera(make?: unknown, model?: unknown): string | undefined {
+  const m = typeof make === "string" ? make.trim() : "";
+  const mod = typeof model === "string" ? model.trim() : "";
+
+  if (!m && !mod) {
+    return undefined;
+  }
+
+  if (!m) {
+    return mod;
+  }
+
+  if (!mod) {
+    return m;
+  }
+
+  return mod.toLowerCase().startsWith(m.toLowerCase()) ? mod : `${m} ${mod}`;
+}
+
+export function formatExif(exif?: PhotoExif): string {
+  if (!exif) {
+    return "";
+  }
+
+  const lens = exif.lens?.trim();
+  const escapedFocal = exif.focal?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Deduplicate only standalone prime focal lengths, never zoom ranges like 24-70mm or 18-135mm.
+  const hasFocalInLens = Boolean(
+    lens &&
+    escapedFocal &&
+    !/\d+\s*[-–]\s*\d+\s*mm/i.test(lens) &&
+    new RegExp(`(?<![\\d-])${escapedFocal}(?!\\s*[-–])`, "i").test(lens),
+  );
+  const parts = [
+    exif.camera,
+    lens,
+    hasFocalInLens ? undefined : exif.focal,
+    exif.aperture,
+    exif.shutter,
+    exif.iso ? `ISO ${exif.iso}` : undefined,
+  ].filter(Boolean);
+
+  return parts.join(" · ");
+}
+
+export async function readMetadata(file: Blob): Promise<{ date?: string; exif?: PhotoExif }> {
   try {
     const { parse } = await import("exifr");
-    const taken = (await parse(file, ["DateTimeOriginal"]))?.DateTimeOriginal;
+    const raw = (await parse(file, [
+      "DateTimeOriginal",
+      "Make",
+      "Model",
+      "LensModel",
+      "FocalLength",
+      "FNumber",
+      "ExposureTime",
+      "ISO",
+    ])) as Record<string, unknown> | undefined;
 
-    if (!(taken instanceof Date) || Number.isNaN(taken.getTime())) {
-      return undefined;
+    if (!raw) {
+      return {};
     }
 
-    const parts = [taken.getFullYear(), taken.getMonth() + 1, taken.getDate()];
+    let date: string | undefined;
+    const taken = raw.DateTimeOriginal;
 
-    return parts.map((part) => String(part).padStart(2, "0")).join("-");
+    if (taken instanceof Date && !Number.isNaN(taken.getTime())) {
+      const parts = [taken.getFullYear(), taken.getMonth() + 1, taken.getDate()];
+      date = parts.map((part) => String(part).padStart(2, "0")).join("-");
+    }
+
+    const camera = cleanCamera(raw.Make, raw.Model);
+    const lens = typeof raw.LensModel === "string" ? raw.LensModel.trim() || undefined : undefined;
+    const focal =
+      typeof raw.FocalLength === "number" && raw.FocalLength > 0
+        ? `${Math.round(raw.FocalLength)}mm`
+        : undefined;
+    const aperture =
+      typeof raw.FNumber === "number" && raw.FNumber > 0
+        ? `f/${Number(raw.FNumber.toFixed(1))}`
+        : undefined;
+    const shutter =
+      typeof raw.ExposureTime === "number" ? formatShutter(raw.ExposureTime) : undefined;
+    const iso = typeof raw.ISO === "number" && raw.ISO > 0 ? Math.round(raw.ISO) : undefined;
+    const exif: PhotoExif = {
+      ...(camera && { camera }),
+      ...(lens && { lens }),
+      ...(focal && { focal }),
+      ...(aperture && { aperture }),
+      ...(shutter && { shutter }),
+      ...(iso && { iso }),
+    };
+
+    return {
+      ...(date && { date }),
+      ...(Object.keys(exif).length > 0 && { exif }),
+    };
   } catch {
-    return undefined;
+    return {};
   }
 }
 
@@ -93,7 +196,7 @@ export function thumbSize({ w, h }: Pick<PhotoMeta, "w" | "h">): { width: number
 
 /** Reads one photo. It fails for a file that is no picture. */
 export async function readPhoto(file: File): Promise<Photo> {
-  const [{ blob, bitmap }, date] = await Promise.all([readable(file), dayOf(file)]);
+  const [{ blob, bitmap }, metadata] = await Promise.all([readable(file), readMetadata(file)]);
   const canvas = document.createElement("canvas");
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -112,7 +215,7 @@ export async function readPhoto(file: File): Promise<Photo> {
   return {
     blob,
     thumb: await toBlob(canvas, "jpeg", 0.85),
-    meta: { id: newId(), name: file.name, w, h, ...(date && { date }), ...look(data) },
+    meta: { id: newId(), name: file.name, w, h, ...metadata, ...look(data) },
   };
 }
 

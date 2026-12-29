@@ -6,7 +6,7 @@ export type Point = [x: number, y: number];
 const TAU = Math.PI * 2;
 
 /** Points on a round line through all given points. The same point twice makes a corner. */
-function smooth(points: Point[], steps = 14): Point[] {
+function smooth(points: Point[], steps = 20): Point[] {
   const corner = points.findIndex(
     ([x, y], i) => i > 0 && x === points[i - 1]![0] && y === points[i - 1]![1],
   );
@@ -53,13 +53,24 @@ export const pen =
       const line = smooth(stroke).map(([x, y]): Point => [(x * w) / 100, (y * h) / 100]);
       const phase = next() * TAU;
       const last = line.length - 1;
-      const radius = (i: number) =>
-        size *
-        (0.86 + 0.14 * Math.sin(phase + i / 9) + 0.07 * Math.sin(phase * 3 + i / 3.7)) *
-        Math.min(1, 0.7 + i / 24, 0.42 + (last - i) / 26);
+      // Expressive nib pressure: delicate tapered entry/exit tips and natural downstroke swell.
+      const radii = line.map((_, i) => {
+        const prev = line[Math.max(0, i - 1)]!;
+        const curr = line[Math.min(last, i + 1)]!;
+        const dx = curr[0] - prev[0];
+        const dy = curr[1] - prev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        // Calligraphic nib angle (~35deg): strokes moving down-right swell, thin cross-strokes narrow.
+        const nib = 0.72 + 0.42 * Math.abs((dx * 0.58 + dy * 0.81) / len);
+        const taper = Math.min(1, 0.28 + i / 16, 0.22 + (last - i) / 18);
+        const wobble = 0.92 + 0.1 * Math.sin(phase + i / 8);
 
-      for (const [i, [x, y]] of line.entries()) {
-        const r = radius(i);
+        return size * nib * taper * wobble;
+      });
+
+      for (let i = 0; i < line.length; i++) {
+        const [x, y] = line[i]!;
+        const r = radii[i]!;
         context.moveTo(x + r, y);
         context.arc(x, y, r, 0, TAU);
         const to = line[i + 1];
@@ -67,7 +78,7 @@ export const pen =
         if (to) {
           const length = Math.hypot(to[0] - x, to[1] - y) || 1;
           const [nx, ny] = [(to[1] - y) / length, (x - to[0]) / length];
-          const r2 = radius(i + 1);
+          const r2 = radii[i + 1]!;
           // All parts turn the same way, so they never cancel each other out.
           context.moveTo(x + nx * r, y + ny * r);
           context.lineTo(to[0] + nx * r2, to[1] + ny * r2);
