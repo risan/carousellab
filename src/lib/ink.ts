@@ -6,7 +6,7 @@ export type Point = [x: number, y: number];
 const TAU = Math.PI * 2;
 
 /** Points on a round line through all given points. The same point twice makes a corner. */
-function smooth(points: Point[], steps = 14): Point[] {
+function smooth(points: Point[], steps = 20): Point[] {
   const corner = points.findIndex(
     ([x, y], i) => i > 0 && x === points[i - 1]![0] && y === points[i - 1]![1],
   );

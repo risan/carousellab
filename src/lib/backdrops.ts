@@ -68,17 +68,18 @@ export const BACKDROPS: { name: string; kinds: Partial<Record<BackdropKind, stri
 
 let grain: HTMLCanvasElement | undefined;
 
-/** Fine noise in a tile that repeats without a visible edge. */
+/** Fine noise in a 512px tile that repeats without a visible edge or pattern cadence. */
 function grainTile(): HTMLCanvasElement {
   if (grain) {
     return grain;
   }
 
+  const size = 512;
   grain = document.createElement("canvas");
-  grain.width = 256;
-  grain.height = 256;
+  grain.width = size;
+  grain.height = size;
   const context = grain.getContext("2d")!;
-  const image = context.createImageData(256, 256);
+  const image = context.createImageData(size, size);
   const next = random(7);
 
   for (let i = 0; i < image.data.length; i += 4) {
@@ -376,7 +377,7 @@ function contourLines({ seed, from, to, height }: BackdropJob): Path2D {
       0,
     );
   const path = new Path2D();
-  const step = 18;
+  const step = 12;
   // One more on both sides, because a line is wider than its middle.
   const first = Math.floor(from / step - 1) * step;
   const columns = Math.ceil((to - first) / step) + 2;
@@ -421,61 +422,121 @@ function contourLines({ seed, from, to, height }: BackdropJob): Path2D {
 let creases: HTMLCanvasElement | undefined;
 
 /**
- * Light and shadow on paper that was crumpled into a ball: hollows of three sizes. Where two of them meet, the light
- * changes at once, which is a fold. The right edge fits to the left one.
+ * Crisp 1:1 high-resolution crumpled paper folds using toroidal Worley cellular planes with smooth sub-pixel crease
+ * anti-aliasing so edges never pixelate or blur on full slides or 2x exports.
  */
 function creaseTile(): HTMLCanvasElement {
   if (creases) {
     return creases;
   }
 
-  const [w, h] = [360, 320];
+  const [w, h] = [1080, 960];
   const next = random(12);
   const layers = [
-    [9, 0.8],
-    [42, 0.75],
-    [110, 0.45],
-  ].map(([count, size]) => ({
-    depth: size! / Math.sqrt((w * h) / count!),
-    hollows: Array.from({ length: count! }, () => [next() * w, next() * h] as const),
-  }));
+    [3, 3, 0.72],
+    [6, 5, 0.62],
+    [10, 9, 0.34],
+  ].map(([cols, rows, strength]) => {
+    const cellW = w / cols!;
+    const cellH = h / rows!;
+    const points = new Float32Array(cols! * rows! * 2);
+
+    for (let gy = 0; gy < rows!; gy++) {
+      for (let gx = 0; gx < cols!; gx++) {
+        const idx = (gy * cols! + gx) * 2;
+        points[idx] = (gx + 0.14 + next() * 0.72) * cellW;
+        points[idx + 1] = (gy + 0.14 + next() * 0.72) * cellH;
+      }
+    }
+
+    return {
+      cols: cols!,
+      rows: rows!,
+      cellW,
+      cellH,
+      depth: strength! / Math.sqrt(cellW * cellH),
+      points,
+    };
+  });
+
   creases = document.createElement("canvas");
   creases.width = w;
   creases.height = h;
   const context = creases.getContext("2d")!;
   const image = context.createImageData(w, h);
+  const data = image.data;
 
   for (let y = 0; y < h; y++) {
+    const v = (y / h) * TAU;
+    const sin2v = Math.sin(2 * v);
+    const cos2v = Math.cos(2 * v);
+
     for (let x = 0; x < w; x++) {
-      const [u, v] = [(x / w) * TAU, (y / h) * TAU];
-      // Bends the folds a little.
-      const px = x + 5 * Math.sin(2 * v + u) + 3 * Math.sin(5 * v - 3 * u);
-      const py = y + 5 * Math.sin(2 * u - v) + 3 * Math.sin(4 * u + 3 * v);
+      const u = (x / w) * TAU;
+      // Gentle organic warp so paper folds bend subtly instead of sitting on straight polygons.
+      const px =
+        (x + 14 * (sin2v * Math.cos(u) + cos2v * Math.sin(u)) + 8 * Math.sin(4 * v - 2 * u) + w) %
+        w;
+      const py = (y + 14 * Math.sin(2 * u - v) + 8 * Math.sin(3 * u + 3 * v) + h) % h;
       let light = 0;
 
-      for (const { depth, hollows } of layers) {
-        let nearest = Infinity;
-        let lean = 0;
+      for (const { cols, rows, cellW, cellH, depth, points } of layers) {
+        const baseX = Math.floor(px / cellW);
+        const baseY = Math.floor(py / cellH);
+        let d1 = Infinity;
+        let d2 = Infinity;
+        let lean1 = 0;
+        let lean2 = 0;
 
-        for (const [hx, hy] of hollows) {
-          let dx = px - hx;
-          let dy = py - hy;
-          dx -= Math.round(dx / w) * w;
-          dy -= Math.round(dy / h) * h;
-          const distance = dx * dx + dy * dy;
+        for (let oy = -1; oy <= 1; oy++) {
+          const gy = (baseY + oy + rows) % rows;
 
-          if (distance < nearest) {
-            nearest = distance;
-            lean = dx * 0.6 + dy * 0.8;
+          for (let ox = -1; ox <= 1; ox++) {
+            const gx = (baseX + ox + cols) % cols;
+            const idx = (gy * cols + gx) * 2;
+            let dx = px - points[idx]!;
+            let dy = py - points[idx + 1]!;
+            if (dx > w * 0.5) {
+              dx -= w;
+            } else if (dx < -w * 0.5) {
+              dx += w;
+            }
+
+            if (dy > h * 0.5) {
+              dy -= h;
+            } else if (dy < -h * 0.5) {
+              dy += h;
+            }
+
+            const dist = dx * dx + dy * dy;
+
+            if (dist < d1) {
+              d2 = d1;
+              lean2 = lean1;
+              d1 = dist;
+              lean1 = dx * 0.6 + dy * 0.8;
+            } else if (dist < d2) {
+              d2 = dist;
+              lean2 = dx * 0.6 + dy * 0.8;
+            }
           }
         }
 
-        light += lean * depth;
+        // Smooth sub-pixel anti-aliasing across the crease ridge plus a crisp light glint along the fold.
+        const gap = Math.sqrt(d2) - Math.sqrt(d1);
+        const blend = gap >= 3 ? 1 : (gap / 3) * (gap / 3) * (3 - (2 * gap) / 3);
+        const smoothLean = lean1 * (0.5 + 0.5 * blend) + lean2 * (0.5 - 0.5 * blend);
+        const ridge = gap < 6 ? Math.exp(-gap * 0.55) * 0.14 : 0;
+        light += smoothLean * depth + ridge;
       }
 
       const i = (y * w + x) * 4;
-      image.data.fill(light > 0 ? 255 : 0, i, i + 3);
-      image.data[i + 3] = Math.min(1, Math.abs(light)) * (light > 0 ? 62 : 36);
+      const isLight = light > 0;
+      const shade = isLight ? 255 : 0;
+      data[i] = shade;
+      data[i + 1] = shade;
+      data[i + 2] = shade;
+      data[i + 3] = Math.min(1, Math.abs(light)) * (isLight ? 58 : 34);
     }
   }
 
@@ -486,7 +547,7 @@ function creaseTile(): HTMLCanvasElement {
 
 function crumple(context: Context, job: BackdropJob): void {
   const tile = creaseTile();
-  const [w, h] = [1620, 1440];
+  const [w, h] = [tile.width, tile.height];
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
 
@@ -530,17 +591,17 @@ function torn(context: Context, job: BackdropJob): void {
     [67, 3],
   ]);
   const rough = (x: number, salt: number) => (random(x * 13 + salt)() - 0.5) * 7;
-  const start = Math.floor(job.from / 10) * 10 - 40;
+  const start = Math.floor(job.from / 6) * 6 - 36;
   const sheet = (dy: number, salt: number) => {
     context.beginPath();
     context.moveTo(start, H);
 
-    for (let x = start; x <= job.to + 40; x += 10) {
+    for (let x = start; x <= job.to + 36; x += 6) {
       const edge = salt ? 11 * Math.sin(x / 47) + 7 * Math.sin(x / 19 + 2) : 0;
       context.lineTo(x, H * 0.6 + slow(x) + dy + edge + rough(x, salt));
     }
 
-    context.lineTo(job.to + 40, H);
+    context.lineTo(job.to + 36, H);
     context.closePath();
     context.fill();
   };

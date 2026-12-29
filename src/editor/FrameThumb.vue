@@ -9,6 +9,7 @@ const canvas = useTemplateRef("canvas");
 
 onMounted(() => {
   const context = canvas.value!.getContext("2d")!;
+  context.scale(2, 2);
   context.fillStyle = "#e9dbdf";
   context.fillRect(0, 0, 120, 132);
   const [w, h] = props.frame === "film" ? [100, 76] : [84, props.frame === "instant" ? 101 : 100];
@@ -18,7 +19,7 @@ onMounted(() => {
     w,
     h,
     shadow: ["print", "instant", "stamp", "torn", "mat"].includes(props.frame),
-    scale: 1,
+    scale: 2,
     palette: { ...doc.value!.palette, ink: "#3a0a18", paper: "#ffffff" },
     drawInside: (inner) => {
       const sky = context.createLinearGradient(0, inner.y, 0, inner.y + inner.h);
@@ -34,5 +35,5 @@ onMounted(() => {
 </script>
 
 <template>
-  <canvas ref="canvas" width="120" height="132" class="block w-full rounded-[0.6rem]" />
+  <canvas ref="canvas" width="240" height="264" class="block w-full rounded-[0.6rem]" />
 </template>
