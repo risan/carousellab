@@ -200,7 +200,7 @@ export const GRID_LAYOUTS: Layout[] = [
     ],
   },
   {
-    name: "Six posts",
+    name: "Six frames (3×2)",
     margin: 0,
     gap: GG,
     places: [0, 1].flatMap((row): Layout["places"] => [
@@ -223,7 +223,7 @@ export const GRID_LAYOUTS: Layout[] = [
     ],
   },
   {
-    name: "Nine posts",
+    name: "Nine frames (3×3)",
     margin: 0,
     gap: GG,
     places: [0, 1, 2].flatMap((row): Layout["places"] => [

@@ -26,12 +26,12 @@ async function readable(file: File): Promise<{ blob: Blob; bitmap: ImageBitmap }
   }
 }
 
-function formatShutter(seconds: number): string | undefined {
+export function formatShutter(seconds: number): string | undefined {
   if (!Number.isFinite(seconds) || seconds <= 0) {
     return undefined;
   }
 
-  if (seconds >= 1) {
+  if (seconds >= 0.3) {
     const rounded = Math.round(seconds * 10) / 10;
 
     return `${rounded}s`;
@@ -66,9 +66,13 @@ export function formatExif(exif?: PhotoExif): string {
     return "";
   }
 
+  const lens = exif.lens?.trim();
+  const hasFocalInLens =
+    Boolean(lens && exif.focal) && lens!.toLowerCase().includes(exif.focal!.toLowerCase());
   const parts = [
     exif.camera,
-    exif.focal,
+    lens,
+    hasFocalInLens ? undefined : exif.focal,
     exif.aperture,
     exif.shutter,
     exif.iso ? `ISO ${exif.iso}` : undefined,
@@ -77,7 +81,7 @@ export function formatExif(exif?: PhotoExif): string {
   return parts.join(" · ");
 }
 
-async function readMetadata(file: File): Promise<{ date?: string; exif?: PhotoExif }> {
+export async function readMetadata(file: Blob): Promise<{ date?: string; exif?: PhotoExif }> {
   try {
     const { parse } = await import("exifr");
     const raw = (await parse(file, [

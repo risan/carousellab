@@ -1,14 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { contrast, mainColors, palettesFrom } from "../../src/lib/color";
+import { followPhoto } from "../../src/lib/designs";
 import { nameFiles } from "../../src/lib/export";
-import { focusOf, sourceRect } from "../../src/lib/focus";
+import { focusOf, panPhoto, photoPlacement, sourceRect } from "../../src/lib/focus";
 import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
 import { GRID_LAYOUTS, LAYOUTS, customLayout, placesOf } from "../../src/lib/layouts";
 import { DRAWINGS } from "../../src/lib/marks";
 import { PALETTES } from "../../src/lib/palettes";
-import { formatExif } from "../../src/lib/photos";
-import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
+import { formatExif, formatShutter } from "../../src/lib/photos";
+import type { Doc, Layer, MarkLayer, PhotoLayer, TextLayer } from "../../src/lib/types";
 import { photo } from "./photo";
 
 const mark = (options: Partial<MarkLayer>): MarkLayer => ({
@@ -114,18 +115,91 @@ test("ready places for photos stay on the slide and never lie on each other", ()
   }
 });
 
-test("camera EXIF formats available fields with separators", () => {
+test("camera EXIF formats available fields including lens and slow shutter speeds", () => {
   expect(
     formatExif({
       camera: "FUJIFILM X100V",
+      lens: "23mm f/2",
       focal: "23mm",
       aperture: "f/2",
       shutter: "1/500s",
       iso: 400,
     }),
-  ).toBe("FUJIFILM X100V · 23mm · f/2 · 1/500s · ISO 400");
+  ).toBe("FUJIFILM X100V · 23mm f/2 · f/2 · 1/500s · ISO 400");
+  expect(formatExif({ lens: "50mm f/1.4" })).toBe("50mm f/1.4");
   expect(formatExif({ focal: "50mm", aperture: "f/1.8" })).toBe("50mm · f/1.8");
   expect(formatExif(undefined)).toBe("");
+
+  expect(formatShutter(0.8)).toBe("0.8s");
+  expect(formatShutter(0.6)).toBe("0.6s");
+  expect(formatShutter(0.4)).toBe("0.4s");
+  expect(formatShutter(0.25)).toBe("1/4s");
+  expect(formatShutter(1 / 500)).toBe("1/500s");
+  expect(formatShutter(2)).toBe("2s");
+});
+
+test("photo placement and panning stay aligned across cover, contain, flip and rotation", () => {
+  const inner = { x: 0, y: 0, w: 400, h: 400 };
+  const wide = { width: 800, height: 400 };
+
+  // Contain mode: 2:1 photo fits at 400x200, so vertical dragging moves it down with the pointer.
+  const contain = { fx: 0.5, fy: 0.5, zoom: 1, rot: 0, fit: "contain" as const };
+  const movedDown = panPhoto(contain, wide, inner, 0, 50);
+  expect(movedDown.fx).toBe(0.5);
+  expect(movedDown.fy).toBeCloseTo(0.75);
+  const { dest } = photoPlacement(wide, inner, { ...contain, ...movedDown });
+  expect(dest.y).toBeCloseTo(150);
+
+  // Contain mode zoomed in so photo overflows horizontally: dragging right shifts dest right.
+  const zoomed = { fx: 0.5, fy: 0.5, zoom: 2, rot: 0, fit: "contain" as const };
+  const before = photoPlacement(wide, inner, zoomed).dest.x;
+  const panned = panPhoto(zoomed, wide, inner, 40, 0);
+  const after = photoPlacement(wide, inner, { ...zoomed, ...panned }).dest.x;
+  expect(after - before).toBeCloseTo(40);
+
+  // Cover mode flipped horizontally reverses source crop movement so visual image follows pointer.
+  const normal = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 0 }, wide, inner, 40, 0);
+  const flipped = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 0, flipX: true }, wide, inner, 40, 0);
+  expect(normal.fx).toBeLessThan(0.5);
+  expect(flipped.fx).toBeGreaterThan(0.5);
+});
+
+test("automatic EXIF stamps update on swap, drop when EXIF disappears, and respect manual edits", () => {
+  const a = { ...photo("a", [1000, 1000]), exif: { camera: "Leica M6", iso: 400 } };
+  const b = { ...photo("b", [1000, 1000]), exif: { camera: "Nikon FM2", iso: 200 } };
+  const stripped = photo("c", [1000, 1000]);
+  const stamp = (text: string): TextLayer => ({
+    id: "stamp",
+    type: "text",
+    text,
+    x: 0,
+    y: 0,
+    w: 400,
+    rot: 0,
+    font: "mono",
+    size: 32,
+    color: "ink",
+    align: "center",
+    leading: 1.2,
+    tracking: 0,
+    caps: true,
+    anchor: "top",
+    lines: 1,
+    follows: { frame: "f1", exif: true },
+  });
+
+  const layers: Layer[] = [stamp("Leica M6 · ISO 400")];
+  followPhoto(layers, "f1", a, b);
+  expect((layers[0] as TextLayer).text).toBe("Nikon FM2 · ISO 200");
+
+  // Replacing with a stripped photo removes the unedited auto-stamp.
+  followPhoto(layers, "f1", b, stripped);
+  expect(layers).toHaveLength(0);
+
+  // Manually edited text is preserved even when replacing with an EXIF-bearing photo.
+  const edited: Layer[] = [stamp("My custom note")];
+  followPhoto(edited, "f1", stripped, a);
+  expect((edited[0] as TextLayer).text).toBe("My custom note");
 });
 
 test("each drawing is offered once", () => {

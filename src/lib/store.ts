@@ -36,6 +36,11 @@ const open = () =>
       db.createObjectStore("projects", { keyPath: "id" });
       db.createObjectStore("photos", { keyPath: "id" }).createIndex("project", "project");
     },
+    // Close cleanly if a future tab opens a higher DB version.
+    blocking() {
+      connection?.then((database) => database.close()).catch(() => {});
+      connection = undefined;
+    },
     // Safari sometimes closes it while the page is in the background.
     terminated: () => (connection = undefined),
   });

@@ -225,3 +225,37 @@ test("only Midnight and Numbers have a black and white film", () => {
     "numbers",
   ]);
 });
+
+test("Contact roll places all film strips behind photos and never leaves empty rows", () => {
+  const design = GRIDS.find(({ id }) => id === "grid-contact")!;
+  const words = { title: "Roll 01", when: "May 2026" };
+
+  for (const count of [1, 2, 4, 9]) {
+    const { layers } = planGrid({ design, photos: some(count), words, rows: 3, seed: 1 });
+    const strips = layers.filter((layer) => layer.type === "mark" && layer.mark === "filmstrip");
+    const firstPhoto = layers.findIndex((layer) => layer.type === "photo");
+    const lastStrip = layers.findLastIndex(
+      (layer) => layer.type === "mark" && layer.mark === "filmstrip",
+    );
+
+    expect(strips).toHaveLength(Math.min(3, count));
+    expect(lastStrip).toBeLessThan(firstPhoto);
+  }
+});
+
+test("Postage sheet postmark stays clear of long date ranges and titles", () => {
+  const design = GRIDS.find(({ id }) => id === "grid-stamps")!;
+  const words = { title: "Holiday in Amsterdam", when: "January – December 2026" };
+  const { layers } = planGrid({ design, photos: some(6), words, rows: 3, seed: 1 });
+  const postmark = layers.find((layer) => layer.type === "mark" && layer.mark === "postmark")!;
+  expect(postmark).toBeDefined();
+
+  for (const layer of layers) {
+    if (layer.type !== "text") {
+      continue;
+    }
+
+    const apart = layer.x + layer.w <= postmark.x || postmark.x + postmark.w <= layer.x;
+    expect(apart, layer.text).toBe(true);
+  }
+});

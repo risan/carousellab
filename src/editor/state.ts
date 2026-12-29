@@ -22,9 +22,9 @@ import { boundsOf, type Rect } from "../lib/geometry";
 import { placesOf, type Layout } from "../lib/layouts";
 import { MARKS } from "../lib/marks";
 import { MONO, PALETTES } from "../lib/palettes";
-import { formatExif, readPhoto, type Photo } from "../lib/photos";
+import { formatExif, readMetadata, readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
-import { drawPart, type Pictures } from "../lib/render";
+import { colorOf, drawPart, type Pictures } from "../lib/render";
 import {
   ConflictError,
   deleteProject,
@@ -34,7 +34,7 @@ import {
   saveProject,
   type Project,
 } from "../lib/store";
-import { forgetLayouts } from "../lib/text";
+import { forgetLayouts, layoutText } from "../lib/text";
 import type {
   Doc,
   FormatId,
@@ -347,6 +347,38 @@ function openDoc(value: Doc, added: Photo[], stamp?: string): void {
   problem.value = "";
 }
 
+/** Lazily recovers camera EXIF from stored photo bytes for projects created before EXIF extraction. */
+async function recoverExif(stored: Photo[], mine: number): Promise<void> {
+  let found = false;
+
+  for (const photo of stored) {
+    if (mine !== session) {
+      return;
+    }
+
+    if (photo.meta.exif !== undefined) {
+      continue;
+    }
+
+    const { exif } = await readMetadata(photo.blob);
+
+    if (mine !== session) {
+      return;
+    }
+
+    if (exif) {
+      photo.meta.exif = exif;
+      // Trigger shallowReactive Map update so Vue computed properties re-read EXIF.
+      photos.set(photo.meta.id, { ...photo, meta: { ...photo.meta, exif } });
+      found = true;
+    }
+  }
+
+  if (found && mine === session) {
+    redraw();
+  }
+}
+
 export async function openProject(id: string): Promise<void> {
   const mine = ++session;
 
@@ -377,6 +409,7 @@ export async function openProject(id: string): Promise<void> {
     }
 
     openDoc(value, stored, project.stamp);
+    void recoverExif(stored, mine);
 
     if (value.photos.some((photo) => !ids.has(photo))) {
       value.photos = value.photos.filter((photo) => ids.has(photo));
@@ -948,34 +981,101 @@ export function addMark(mark: MarkKind): void {
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
 }
 
-/** Places a crisp monospace camera EXIF stamp below or inside the chosen photo. */
+/** Places a crisp monospace camera EXIF stamp aligned with the photo, clamped inside the canvas and guaranteed readable. */
 export function stampExif(layer: PhotoLayer): void {
   const meta = layer.photo ? photos.get(layer.photo)?.meta : undefined;
-  const text = formatExif(meta?.exif) || "35mm · f/2 · 1/500s · ISO 400";
+  const text = formatExif(meta?.exif);
+
+  if (!text) {
+    return;
+  }
+
   const value = doc.value!;
-  const size = Math.round(Math.max(26, Math.min(48, layer.w * 0.036)));
-  const w = Math.max(460, Math.min(layer.w - 48, 960));
-  const below = layer.y + layer.h + 18;
-  const fitsBelow = below + size * 1.4 <= heightOf(value);
-  add({
+  const canvasW = value.slides * WIDTH;
+  const canvasH = heightOf(value);
+  const size = Math.round(Math.max(24, Math.min(44, layer.w * 0.036)));
+  const w = Math.max(220, Math.min(Math.max(layer.w - 32, 320), canvasW - 32, 920));
+  const draft: TextLayer = {
     id: newId(),
     type: "text",
     text,
-    x: layer.x + (layer.w - w) / 2,
-    y: fitsBelow ? below : layer.y + layer.h - 28,
+    x: 0,
+    y: 0,
     w,
     rot: layer.rot,
     font: "mono",
     size,
-    color: fitsBelow ? "ink" : "#ffffff",
-    ...(fitsBelow ? {} : { bg: "rgb(15 15 15 / 0.65)" }),
+    color: "#ffffff",
     align: "center",
     leading: 1.2,
     tracking: 0.04,
     caps: true,
-    anchor: fitsBelow ? "top" : "bottom",
-    lines: 1,
+    anchor: "top",
+    lines: 2,
     follows: { frame: layer.id, exif: true },
+  };
+  const measured = layoutText(draft);
+  const rad = (layer.rot * Math.PI) / 180;
+  const cx = layer.x + layer.w / 2;
+  const cy = layer.y + layer.h / 2;
+  const belowOffset = layer.h / 2 + 18 + measured.height / 2;
+  const belowX = cx - Math.sin(rad) * belowOffset - w / 2;
+  const belowY = cy + Math.cos(rad) * belowOffset - measured.height / 2;
+  const clampedBelowX = Math.max(16, Math.min(canvasW - w - 16, belowX));
+  const fitsBelow =
+    Math.abs(layer.rot) < 0.5 &&
+    belowY >= 16 &&
+    belowY + measured.height <= canvasH - 16 &&
+    clampedBelowX >= 16 &&
+    clampedBelowX + w <= canvasW - 16;
+
+  // Check whether an opaque mark (e.g. dark block on Numbers) sits behind the below-photo area.
+  const hasBlockBelow =
+    fitsBelow &&
+    value.layers.some(
+      (other) =>
+        other.type === "mark" &&
+        other.mark === "block" &&
+        other.x < clampedBelowX + w &&
+        other.x + other.w > clampedBelowX &&
+        other.y < belowY + measured.height &&
+        other.y + other.h > belowY,
+    );
+
+  if (fitsBelow && !hasBlockBelow && contrast(value.palette.paper, value.palette.ink) >= 4.5) {
+    add({
+      ...draft,
+      x: clampedBelowX,
+      y: belowY,
+      color: "ink",
+      anchor: "top",
+    });
+
+    return;
+  }
+
+  // Place cleanly inside the rotated photo's lower margin with a contrasting pill background.
+  const insideOffset = Math.max(0, layer.h / 2 - measured.height / 2 - 26);
+  const insideX = Math.max(
+    16,
+    Math.min(canvasW - w - 16, cx - Math.sin(rad) * insideOffset - w / 2),
+  );
+  const insideY = Math.max(
+    16,
+    Math.min(
+      canvasH - measured.height - 16,
+      cy + Math.cos(rad) * insideOffset - measured.height / 2,
+    ),
+  );
+  const pill = contrast("#ffffff", colorOf("ink", value.palette)) >= 4.5 ? "#ffffff" : "#141414";
+  const pillBg = pill === "#ffffff" ? "rgb(15 15 15 / 0.72)" : "rgb(255 255 255 / 0.85)";
+  add({
+    ...draft,
+    x: insideX,
+    y: insideY,
+    color: pill,
+    bg: pillBg,
+    anchor: "top",
   });
 }
 
@@ -1048,14 +1148,21 @@ export function useLayout(layout: Layout): void {
     return layer;
   });
   const rest = value.layers.filter((layer) => !here.some(({ id }) => id === layer.id));
+  const keptFrameIds = new Set(frames.map(({ id }) => id));
+  const removedFrameIds = new Set(here.map(({ id }) => id).filter((id) => !keptFrameIds.has(id)));
+  // Drop automatic EXIF stamps whose photo frames were removed by the layout change.
+  const cleaned = rest.filter(
+    (layer) =>
+      !(layer.type === "text" && layer.follows?.exif && removedFrameIds.has(layer.follows.frame)),
+  );
   // Where the photos were before, but always behind the words of the slide.
-  const words = rest.findIndex((layer) => layer.type === "text" && isIn(layer));
+  const words = cleaned.findIndex((layer) => layer.type === "text" && isIn(layer));
   const before = here[0] && value.layers[value.layers.indexOf(here[0]) - 1];
   const at = Math.min(
-    words < 0 ? rest.length : words,
-    here[0] ? (before ? rest.indexOf(before) + 1 : 0) : rest.length,
+    words < 0 ? cleaned.length : words,
+    here[0] ? (before ? cleaned.indexOf(before) + 1 : 0) : cleaned.length,
   );
-  value.layers = rest.toSpliced(at, 0, ...frames);
+  value.layers = cleaned.toSpliced(at, 0, ...frames);
   selectedId.value = undefined;
   commit();
 
@@ -1130,7 +1237,11 @@ export function toggleLock(layer: Layer): void {
 
 export function removeLayer(id = selectedId.value): void {
   const value = doc.value!;
-  value.layers = value.layers.filter((layer) => layer.id !== id);
+  value.layers = value.layers.filter(
+    (layer) =>
+      layer.id !== id &&
+      !(layer.type === "text" && layer.follows?.exif && layer.follows.frame === id),
+  );
   selectedId.value = undefined;
   commit();
 }
@@ -1185,7 +1296,7 @@ export function fillGrid(layer: PhotoLayer, part: "post" | "row" | "grid"): void
 }
 
 function fill(layer: PhotoLayer, box: Rect): void {
-  Object.assign(layer, box, { rot: 0, frame: "none", shadow: false, zoom: 1 });
+  Object.assign(layer, box, { rot: 0, frame: "none", shadow: false, zoom: 1, fit: undefined });
   refocus(layer);
   commit();
 }

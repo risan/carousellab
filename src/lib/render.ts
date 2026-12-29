@@ -1,11 +1,11 @@
 import { drawBackdrop } from "./backdrops";
-import { sourceRect } from "./focus";
+import { photoPlacement } from "./focus";
 import { WIDTH, heightOf, postHeightOf } from "./formats";
 import { drawFrame } from "./frames";
-import { boundsOf, boxOf } from "./geometry";
+import { boundsOf, boxOf, type Rect } from "./geometry";
 import { MARKS } from "./marks";
 import { drawText } from "./text";
-import type { Doc, Layer, Paint, Palette, PhotoLayer, Role } from "./types";
+import type { Doc, Layer, Paint, Palette, PhotoAdjust, PhotoLayer, Role } from "./types";
 
 export type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 export type Picture = CanvasImageSource & { width: number; height: number };
@@ -21,19 +21,70 @@ export const filmOf = (doc: Doc, layer: PhotoLayer): string => layer.film ?? doc
 
 export const colorOf = (paint: Paint, palette: Palette): string => palette[paint as Role] ?? paint;
 
-function filterFor(layer: PhotoLayer): string {
-  const { exposure = 0, contrast = 0 } = layer.adjust ?? {};
-  const parts: string[] = [];
+const hasAdjust = (adjust?: PhotoAdjust): adjust is PhotoAdjust =>
+  Boolean(adjust && (adjust.exposure || adjust.contrast || adjust.warmth));
 
-  if (exposure !== 0) {
-    parts.push(`brightness(${(1 + exposure / 100).toFixed(3)})`);
+/**
+ * Filter-independent exposure, contrast and warmth on an isolated buffer so preview and export match across all
+ * browsers (including Safari without canvas filter support) while preserving transparent pixels untouched.
+ */
+function adjustPixels(data: Uint8ClampedArray, adjust: PhotoAdjust): void {
+  const exp = 1 + (adjust.exposure ?? 0) / 100;
+  const con = 1 + (adjust.contrast ?? 0) / 100;
+  const warm = (adjust.warmth ?? 0) / 50;
+  const redShift = warm * 24;
+  const greenShift = warm * 5;
+  const blueShift = -warm * 24;
+  const clamp = (v: number) => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] === 0) {
+      continue;
+    }
+
+    const r = (data[i]! * exp - 128) * con + 128 + redShift;
+    const g = (data[i + 1]! * exp - 128) * con + 128 + greenShift;
+    const b = (data[i + 2]! * exp - 128) * con + 128 + blueShift;
+    data[i] = clamp(r);
+    data[i + 1] = clamp(g);
+    data[i + 2] = clamp(b);
+  }
+}
+
+function drawIsolated(
+  context: Context,
+  picture: Picture,
+  source: Rect,
+  dest: Rect,
+  layer: PhotoLayer,
+  scale: number,
+): void {
+  const pw = Math.max(1, Math.min(4096, Math.round(dest.w * scale)));
+  const ph = Math.max(1, Math.min(4096, Math.round(dest.h * scale)));
+  const buffer = document.createElement("canvas");
+  buffer.width = pw;
+  buffer.height = ph;
+  const bctx = buffer.getContext("2d", { willReadFrequently: true })!;
+  bctx.imageSmoothingEnabled = true;
+  bctx.imageSmoothingQuality = "high";
+
+  if (layer.flipX || layer.flipY) {
+    bctx.translate(pw / 2, ph / 2);
+    bctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+    bctx.drawImage(picture, source.x, source.y, source.w, source.h, -pw / 2, -ph / 2, pw, ph);
+  } else {
+    bctx.drawImage(picture, source.x, source.y, source.w, source.h, 0, 0, pw, ph);
   }
 
-  if (contrast !== 0) {
-    parts.push(`contrast(${(1 + contrast / 100).toFixed(3)})`);
-  }
+  const image = bctx.getImageData(0, 0, pw, ph);
+  adjustPixels(image.data, layer.adjust!);
+  bctx.putImageData(image, 0, 0);
 
-  return parts.join(" ");
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  context.drawImage(buffer, 0, 0, pw, ph, dest.x, dest.y, dest.w, dest.h);
+  // Release backing store immediately on Safari.
+  buffer.width = 0;
 }
 
 function drawPhoto(
@@ -60,77 +111,48 @@ function drawPhoto(
         return;
       }
 
-      const isContain = layer.fit === "contain";
-      let dest = inner;
-
-      if (isContain) {
+      if (layer.fit === "contain") {
         context.fillStyle = doc.palette.paper;
         context.fillRect(inner.x, inner.y, inner.w, inner.h);
-        const fitScale = Math.min(inner.w / picture.width, inner.h / picture.height) * layer.zoom;
-        const dw = picture.width * fitScale;
-        const dh = picture.height * fitScale;
-        dest = {
-          x: inner.x + (inner.w - dw) * layer.fx,
-          y: inner.y + (inner.h - dh) * layer.fy,
-          w: dw,
-          h: dh,
-        };
       }
 
-      const source = isContain
-        ? { x: 0, y: 0, w: picture.width, h: picture.height }
-        : sourceRect(picture, inner.w / inner.h, layer);
+      const { source, dest } = photoPlacement(picture, inner, layer);
 
-      context.save();
-      context.imageSmoothingEnabled = true;
-      context.imageSmoothingQuality = "high";
-
-      const filter = filterFor(layer);
-
-      if (filter && "filter" in context) {
-        context.filter = filter;
-      }
-
-      if (layer.flipX || layer.flipY) {
-        context.translate(dest.x + dest.w / 2, dest.y + dest.h / 2);
-        context.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
-        context.drawImage(
-          picture,
-          source.x,
-          source.y,
-          source.w,
-          source.h,
-          -dest.w / 2,
-          -dest.h / 2,
-          dest.w,
-          dest.h,
-        );
+      if (hasAdjust(layer.adjust)) {
+        drawIsolated(context, picture, source, dest, layer, scale);
       } else {
-        context.drawImage(
-          picture,
-          source.x,
-          source.y,
-          source.w,
-          source.h,
-          dest.x,
-          dest.y,
-          dest.w,
-          dest.h,
-        );
-      }
-
-      context.restore();
-
-      const warmth = layer.adjust?.warmth ?? 0;
-
-      if (warmth !== 0) {
         context.save();
-        context.globalCompositeOperation = "soft-light";
-        context.fillStyle =
-          warmth > 0
-            ? `rgb(255 170 72 / ${((warmth / 50) * 0.45).toFixed(3)})`
-            : `rgb(78 152 255 / ${((-warmth / 50) * 0.45).toFixed(3)})`;
-        context.fillRect(dest.x, dest.y, dest.w, dest.h);
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
+
+        if (layer.flipX || layer.flipY) {
+          context.translate(dest.x + dest.w / 2, dest.y + dest.h / 2);
+          context.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+          context.drawImage(
+            picture,
+            source.x,
+            source.y,
+            source.w,
+            source.h,
+            -dest.w / 2,
+            -dest.h / 2,
+            dest.w,
+            dest.h,
+          );
+        } else {
+          context.drawImage(
+            picture,
+            source.x,
+            source.y,
+            source.w,
+            source.h,
+            dest.x,
+            dest.y,
+            dest.w,
+            dest.h,
+          );
+        }
+
         context.restore();
       }
 
@@ -200,7 +222,7 @@ function drawLayer(
     const color = colorOf(layer.color, doc.palette);
     context.fillStyle = color;
     context.strokeStyle = color;
-    MARKS[layer.mark].draw(context, w, h);
+    MARKS[layer.mark]?.draw(context, w, h);
   }
 
   context.restore();

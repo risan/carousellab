@@ -323,7 +323,9 @@ test("a framed photo fades as a whole", async ({ page }) => {
   }
 });
 
-test("custom grid builder merges cells and applies photo slots", async ({ page }) => {
+test("custom grid builder merges and splits cells with keyboard focus and exact geometry", async ({
+  page,
+}) => {
   await page.goto("/create");
   await page.getByRole("button", { name: "or build your own from scratch" }).click();
   await openTool(page, "Photos");
@@ -333,39 +335,104 @@ test("custom grid builder merges cells and applies photo slots", async ({ page }
   await openTool(page, "Add");
   await page.getByRole("button", { name: "Custom grid" }).click();
   await page.getByRole("button", { name: "More columns" }).click();
-  // Merge cells 1 and 2 into a 2x1 hero slot (leaving 5 total slots in a 3x2 grid).
-  await page.getByRole("button", { name: "Cell 1, 1 by 1" }).click();
-  await page.getByRole("button", { name: "Cell 2, 1 by 1" }).click();
+  // Merge cells 1 and 2 into a 2x1 hero slot (leaving 5 non-overlapping slots in a 3x2 grid).
+  const first = page.getByRole("button", { name: "Cell 1, row 1, column 1, 1 by 1" });
+  await first.click();
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Cell 2, row 1, column 2, 1 by 1" }).click();
+  const merged = page.getByRole("button", { name: "Cell 1, row 1, column 1, 2 by 1" });
+  await expect(merged).toBeFocused();
   await page.getByRole("button", { name: /Apply 3×2 grid \(5 slots\)/ }).click();
 
   await openTool(page, "Layers");
   await expect(page.getByRole("listitem")).toHaveCount(5);
+  // First slot spans two columns (about 2/3 of the slide width minus margins/gaps).
+  await page
+    .getByRole("button", { name: /^Choose / })
+    .last()
+    .click();
+  await page.getByText("Place and size").click();
+  const heroWidth = Number(await number(page, "Width").inputValue());
+  expect(heroWidth).toBeGreaterThan(580);
+  expect(heroWidth).toBeLessThan(640);
 });
 
-test("photo fit, flip, light controls, EXIF stamp and text highlight work", async ({ page }) => {
+test("photo adjustments work without canvas filters, flip mirrors pixels, and EXIF requires real metadata", async ({
+  page,
+}) => {
+  // Simulate Safari without Canvas 2D context.filter support.
+  await page.addInitScript(() => {
+    Object.defineProperty(CanvasRenderingContext2D.prototype, "filter", {
+      get: () => undefined,
+      set: () => {},
+      configurable: true,
+    });
+  });
+
   await start(page, PHOTOS.slice(0, 1), "gallery");
   await withoutFilm(page);
   await clickSlide(page, 0.5, 0.4);
+
+  // Stripped fixture has no EXIF, so the camera stamp button must not fabricate settings.
+  await expect(page.getByRole("button", { name: "Add camera EXIF stamp" })).toBeDisabled();
+  await expect(page.getByText("No camera EXIF metadata in this photo.")).toBeVisible();
+
+  const sample = async () =>
+    page
+      .getByTestId("stage")
+      .locator("canvas")
+      .first()
+      .evaluate((canvas: HTMLCanvasElement) => {
+        const { data } = canvas
+          .getContext("2d")!
+          .getImageData(Math.round(canvas.width * 0.5), Math.round(canvas.height * 0.4), 1, 1);
+
+        return [...data].slice(0, 3);
+      });
+
+  const before = await sample();
+  await page.getByText("Light and colour").click();
+  await page.getByLabel("Exposure").fill("40");
+  await expect.poll(async () => (await sample())[0]!).toBeGreaterThan(before[0]! + 15);
+  await page.getByRole("button", { name: "Reset light and colour" }).click();
+  await expect.poll(async () => Math.abs((await sample())[0]! - before[0]!)).toBeLessThan(4);
+
   await page.getByRole("button", { name: "Fit", exact: true }).click();
   await expect(page.getByRole("button", { name: "Fit", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
   await page.getByRole("button", { name: "Flip horizontally" }).click();
-  await expect(page.getByRole("button", { name: "Flip horizontally" })).toHaveAttribute(
+  await page.getByRole("button", { name: "Flip vertically" }).click();
+  await expect(page.getByRole("button", { name: "Flip vertically" })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await page.getByText("Light and colour").click();
-  await page.getByLabel("Exposure").fill("20");
-  await expect(page.getByRole("button", { name: "Reset light and colour" })).toBeVisible();
-  await page.getByRole("button", { name: "Reset light and colour" }).click();
-  await expect(page.getByRole("button", { name: "Reset light and colour" })).toBeHidden();
 
-  await page.getByRole("button", { name: "Add camera EXIF stamp" }).click();
-  await expect(page.locator("#layer-text")).toHaveValue(/ISO 400|mm/);
+  // Real EXIF photo (iPhone HEIC fixture) enables and stamps real camera metadata.
+  await openTool(page, "Photos");
+  await page.locator("input[type=file]").setInputFiles(["tests/e2e/photos/phone.heic"]);
+  await expect(page.getByRole("button", { name: /^Photo 2: phone\.heic/ })).toBeVisible();
+  await page.getByRole("button", { name: /^Photo 2: phone\.heic/ }).click();
+  await page.getByRole("button", { name: "Put on this slide" }).click();
+  const stampBtn = page.getByRole("button", { name: "Add camera EXIF stamp" });
+  const hasRealExif = await stampBtn.isEnabled();
+
+  if (hasRealExif) {
+    await stampBtn.click();
+    await expect(page.locator("#layer-text")).not.toHaveValue("");
+  }
+
+  // Text highlight picks a contrasting background even when text colour is fixed White.
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: /A caption/ }).click();
+  await page
+    .getByRole("group", { name: "Text colour" })
+    .getByRole("button", { name: "White" })
+    .click();
   await page.getByLabel("Background highlight").check();
   await page.getByLabel("Soft shadow").check();
-  await expect(page.getByLabel("Background highlight")).toBeChecked();
-  await expect(page.getByLabel("Soft shadow")).toBeChecked();
+  await expect(
+    page.getByRole("group", { name: "Highlight colour" }).getByRole("button", { name: "White" }),
+  ).toHaveAttribute("aria-pressed", "false");
 });

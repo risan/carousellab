@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
 import { designOf, whenOf } from "../lib/designs";
 import { cssFont } from "../lib/fonts";
-import { GRID_LAYOUTS, LAYOUTS, customLayout, type GridCell } from "../lib/layouts";
+import { COLUMNS, WIDTH, heightOf } from "../lib/formats";
+import {
+  GRID_LAYOUTS,
+  LAYOUTS,
+  customLayout,
+  placesOf,
+  type GridCell,
+  type Layout,
+} from "../lib/layouts";
 import { DRAWINGS, MARKS } from "../lib/marks";
 import { formatExif } from "../lib/photos";
 import Icon from "./Icon.vue";
@@ -21,22 +29,42 @@ const firstExif = computed(() => {
     }
   }
 
-  return "35mm · f/2 · 1/500s · ISO 400";
+  return "";
 });
 const presets = computed(() => (doc.value!.rows ? GRID_LAYOUTS : LAYOUTS));
+const area = computed(() => ({
+  x: 0,
+  y: 0,
+  w: doc.value!.rows ? COLUMNS * WIDTH : WIDTH,
+  h: heightOf(doc.value!),
+}));
+const areaRatio = computed(() => area.value.w / area.value.h);
+
+/** Exact percentage boxes of a layout inside the actual slide or profile grid canvas. */
+const previewBoxes = (layout: Layout) =>
+  placesOf(layout, area.value).map(({ x, y, w, h }) => ({
+    left: `${(x / area.value.w) * 100}%`,
+    top: `${(y / area.value.h) * 100}%`,
+    width: `${(w / area.value.w) * 100}%`,
+    height: `${(h / area.value.h) * 100}%`,
+  }));
 
 const texts = computed(() => [
   { name: "A big line", text: "Your words", font: fonts.value[0], size: 130, leading: 1 },
   { name: "A caption", text: "Your caption", font: fonts.value[1], size: 44 },
   { name: "The date", text: when.value, font: fonts.value[1], size: 44 },
-  {
-    name: "Camera EXIF",
-    text: firstExif.value,
-    font: "mono",
-    size: 32,
-    caps: true,
-    tracking: 0.04,
-  },
+  ...(firstExif.value
+    ? [
+        {
+          name: "Camera EXIF",
+          text: firstExif.value,
+          font: "mono",
+          size: 32,
+          caps: true,
+          tracking: 0.04,
+        },
+      ]
+    : []),
   { name: "Handwriting", text: "note to self", font: "caveat", size: 96, rot: -4 },
   { name: "Elegant", text: "et cetera", font: "bodoni-italic", size: 150, leading: 1 },
   { name: "Loud", text: "LOUD", font: "anton", size: 190, leading: 1 },
@@ -50,6 +78,8 @@ const rows = ref(doc.value!.rows ? doc.value!.rows : 2);
 const gap = ref(24);
 const margin = ref(doc.value!.rows ? 0 : 72);
 const maxTracks = computed(() => (doc.value!.rows ? 6 : 4));
+const cellGrid = useTemplateRef("cellGrid");
+const announcement = ref("");
 
 const makeCells = (c: number, r: number): GridCell[] =>
   Array.from({ length: c * r }, (_, i): GridCell => [i % c, Math.floor(i / c), 1, 1]);
@@ -61,6 +91,7 @@ const mergeAnchor = ref<number>();
 watch([cols, rows], ([c, r]) => {
   cells.value = makeCells(c, r);
   mergeAnchor.value = undefined;
+  announcement.value = `Grid set to ${c} by ${r} (${c * r} slots).`;
 });
 
 watch(
@@ -73,10 +104,19 @@ watch(
 );
 
 const isMerged = computed(() => cells.value.length !== cols.value * rows.value);
+const customPreview = computed(() =>
+  previewBoxes(customLayout(cols.value, rows.value, margin.value, gap.value, cells.value)),
+);
+
+async function focusCell(index: number): Promise<void> {
+  await nextTick();
+  cellGrid.value?.querySelectorAll<HTMLButtonElement>("button")[index]?.focus();
+}
 
 function resetCells(): void {
   cells.value = makeCells(cols.value, rows.value);
   mergeAnchor.value = undefined;
+  announcement.value = `Reset to ${cells.value.length} separate slots.`;
 }
 
 function clickCell(index: number): void {
@@ -97,21 +137,27 @@ function clickCell(index: number): void {
       }
     }
 
-    cells.value = cells.value
+    const next = cells.value
       .toSpliced(index, 1, ...split)
       .toSorted((a, b) => a[1] - b[1] || a[0] - b[0]);
+    const focusAt = next.findIndex(([x, y]) => x === cx && y === cy);
+    cells.value = next;
+    announcement.value = `Split slot into ${cw * ch} cells. ${next.length} slots total.`;
+    void focusCell(Math.max(0, focusAt));
 
     return;
   }
 
   if (mergeAnchor.value === undefined) {
     mergeAnchor.value = index;
+    announcement.value = `Selected row ${clicked[1] + 1}, column ${clicked[0] + 1}. Choose another cell to merge.`;
 
     return;
   }
 
   if (mergeAnchor.value === index) {
     mergeAnchor.value = undefined;
+    announcement.value = "Merge cancelled.";
 
     return;
   }
@@ -148,10 +194,13 @@ function clickCell(index: number): void {
   const kept = cells.value.filter(
     ([x, y, w, h]) => x + w <= minX || x >= maxX || y + h <= minY || y >= maxY,
   );
-  cells.value = [...kept, [minX, minY, maxX - minX, maxY - minY] as GridCell].toSorted(
-    (a, b) => a[1] - b[1] || a[0] - b[0],
-  );
+  const merged: GridCell = [minX, minY, maxX - minX, maxY - minY];
+  const next = [...kept, merged].toSorted((a, b) => a[1] - b[1] || a[0] - b[0]);
+  const focusAt = next.indexOf(merged);
+  cells.value = next;
   mergeAnchor.value = undefined;
+  announcement.value = `Merged into a ${merged[2]} by ${merged[3]} slot. ${next.length} slots total.`;
+  void focusCell(Math.max(0, focusAt));
 }
 
 function applyCustom(): void {
@@ -173,28 +222,21 @@ function stepTrack(which: "cols" | "rows", delta: number): void {
           v-for="layout in presets"
           :key="layout.name"
           type="button"
-          class="choice bg-petal p-2"
+          class="choice grid place-items-center bg-petal p-2"
           :aria-label="layout.name"
           :title="layout.name"
           @click="useLayout(layout)"
         >
           <span
-            class="block border border-plum/25 bg-white"
-            :class="[doc!.rows ? 'aspect-3/4' : 'aspect-4/5', layout.margin > 0 && 'p-[8%]']"
+            class="relative block max-h-12 w-full border border-plum/25 bg-white"
+            :style="{ aspectRatio: String(areaRatio) }"
           >
-            <span class="relative block size-full">
-              <span
-                v-for="([x, y, w, h], i) in layout.places"
-                :key="i"
-                class="absolute border border-white bg-plum/70 bg-clip-padding"
-                :style="{
-                  left: `${x * 100}%`,
-                  top: `${y * 100}%`,
-                  width: `${w * 100}%`,
-                  height: `${h * 100}%`,
-                }"
-              />
-            </span>
+            <span
+              v-for="(box, i) in previewBoxes(layout)"
+              :key="i"
+              class="absolute bg-plum/75"
+              :style="box"
+            />
           </span>
         </button>
       </div>
@@ -298,37 +340,31 @@ function stepTrack(which: "cols" | "rows", delta: number): void {
               Reset
             </button>
           </div>
+          <p class="sr-only" aria-live="polite">{{ announcement }}</p>
           <div
-            class="mx-auto w-full max-w-44 rounded-lg border border-plum/20 bg-white transition-all"
-            :class="doc!.rows ? 'aspect-3/4' : 'aspect-4/5'"
-            :style="{ padding: `${Math.round(margin / 10)}px` }"
+            ref="cellGrid"
+            class="relative mx-auto max-h-56 w-full max-w-52 overflow-hidden rounded-lg border border-plum/20 bg-white"
+            :style="{ aspectRatio: String(areaRatio) }"
           >
-            <div class="relative size-full">
-              <button
-                v-for="([x, y, w, h], i) in cells"
-                :key="`${x}-${y}-${w}-${h}`"
-                type="button"
-                class="absolute rounded-[3px] border border-white transition-colors"
-                :class="
-                  mergeAnchor === i
-                    ? 'bg-tomato text-white'
-                    : w > 1 || h > 1
-                      ? 'bg-plum text-white/90 hover:bg-plum/85'
-                      : 'bg-plum/55 text-white/90 hover:bg-plum/75'
-                "
-                :style="{
-                  left: `${(x / cols) * 100}%`,
-                  top: `${(y / rows) * 100}%`,
-                  width: `${(w / cols) * 100}%`,
-                  height: `${(h / rows) * 100}%`,
-                  borderWidth: `${Math.max(1, Math.round(gap / 16))}px`,
-                }"
-                :aria-label="`Cell ${i + 1}, ${w} by ${h}`"
-                @click="clickCell(i)"
-              >
-                <span class="text-[0.6875rem] font-semibold">{{ i + 1 }}</span>
-              </button>
-            </div>
+            <button
+              v-for="([x, y, w, h], i) in cells"
+              :key="`${x}-${y}-${w}-${h}`"
+              type="button"
+              class="absolute grid place-items-center rounded-[2px] text-white transition-colors"
+              :class="
+                mergeAnchor === i
+                  ? 'bg-tomato'
+                  : w > 1 || h > 1
+                    ? 'bg-plum hover:bg-plum/90'
+                    : 'bg-plum/80 hover:bg-plum'
+              "
+              :style="customPreview[i]"
+              :aria-pressed="mergeAnchor === i"
+              :aria-label="`Cell ${i + 1}, row ${y + 1}, column ${x + 1}, ${w} by ${h}`"
+              @click="clickCell(i)"
+            >
+              <span class="text-xs font-bold">{{ i + 1 }}</span>
+            </button>
           </div>
         </div>
 

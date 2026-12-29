@@ -15,10 +15,14 @@ test("the home page leads to every design", async ({ page }) => {
     return answers.filter(({ ok }) => !ok).map(({ url }) => url);
   });
   expect(missing).toEqual([]);
-  // Category tabs switch visible design panels cleanly.
-  await page.getByRole("tab", { name: "Film" }).click();
-  await expect(page.getByRole("link", { name: "Use the design Contact sheet" })).toBeVisible();
-  await page.getByRole("tab", { name: "Editorial" }).click();
+  // Category tabs support keyboard navigation and reveal arrows once lazy images load.
+  const editorial = page.getByRole("tab", { name: "Editorial" });
+  await editorial.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Minimal" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: "Scroll Lowercase right" })).toBeVisible();
+  await page.keyboard.press("Home");
+  await expect(editorial).toHaveAttribute("aria-selected", "true");
   await page.getByRole("link", { name: "Use the design Midnight" }).click();
   await page.locator("input[type=file]").setInputFiles(PHOTOS);
   await expect(page.locator("[data-design=midnight]")).toHaveAttribute("aria-pressed", "true");

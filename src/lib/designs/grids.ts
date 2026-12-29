@@ -379,38 +379,62 @@ export const contactGrid: GridDesign = {
   remarks: ["CONTACT SHEET"],
   draw: (k, shapes) => {
     const rows = k.H / TILE;
+    const total = Math.min(shapes.length, rows * 4);
+    const activeRows = total === 0 ? 1 : Math.min(rows, total);
     const stripH = 1040;
     const innerH = stripH * 0.72;
     const inset = stripH * 0.14;
-    const perRow = Math.min(4, Math.max(1, Math.ceil(shapes.length / rows)));
-    const isThree = perRow === COLUMNS;
-    const margin = isThree ? 48 : 90;
-    const gap = isThree ? 96 : 36;
-    const frameW = (W - 2 * margin - gap * (perRow - 1)) / perRow;
+    const yOffset = ((rows - activeRows) * TILE) / 2;
+
+    // Distribute photos evenly across active strips so no strip is ever left empty.
+    const counts = Array.from(
+      { length: activeRows },
+      (_, row) => Math.floor(total / activeRows) + (row < total % activeRows ? 1 : 0),
+    );
+    const slots: { x: number; top: number; frameW: number; index: number }[] = [];
     let placed = 0;
 
-    for (let row = 0; row < rows; row++) {
-      const top = row * TILE + (TILE - stripH) / 2;
+    // 1. All structural film strips first so layout replacements stay above them.
+    for (let row = 0; row < activeRows; row++) {
+      const top = yOffset + row * TILE + (TILE - stripH) / 2;
       k.mark("filmstrip", 0, top, W, stripH, { color: "ink" });
+      const perRow = counts[row]!;
 
-      for (let col = 0; col < perRow && placed < shapes.length; col++) {
-        const x = margin + col * (frameW + gap);
-        k.photo(x, top + inset, frameW, innerH);
-        k.text(`${k.number(placed)}A`, x, top + stripH + 26, Math.min(frameW, 300), {
-          font: "mono",
-          size: 56,
-          lines: 1,
-          color: "ink",
+      if (perRow === 0) {
+        continue;
+      }
+
+      const isThree = perRow === COLUMNS;
+      const margin = isThree ? 48 : 90;
+      const gap = isThree ? 96 : 36;
+      const frameW = (W - 2 * margin - gap * (perRow - 1)) / perRow;
+
+      for (let col = 0; col < perRow; col++) {
+        slots.push({ x: margin + col * (frameW + gap), top, frameW, index: placed++ });
+      }
+    }
+
+    // 2. All photos above the strips.
+    for (const { x, top, frameW } of slots) {
+      k.photo(x, top + inset, frameW, innerH);
+    }
+
+    // 3. Labels and red-pencil selection circle above the photos.
+    const focus = slots.length > 0 ? Math.min(slots.length - 1, Math.floor(counts[0]! / 2)) : -1;
+
+    for (const { x, top, frameW, index } of slots) {
+      k.text(`${k.number(index)}A`, x, top + stripH + 26, Math.min(frameW, 300), {
+        font: "mono",
+        size: 56,
+        lines: 1,
+        color: "ink",
+      });
+
+      if (index === focus) {
+        k.mark("circle", x - 30, top + inset - 36, frameW + 60, innerH + 72, {
+          color: "accent",
+          rot: -3,
         });
-
-        if (placed === Math.min(shapes.length - 1, Math.floor(perRow / 2))) {
-          k.mark("circle", x - 30, top + inset - 36, frameW + 60, innerH + 72, {
-            color: "accent",
-            rot: -3,
-          });
-        }
-
-        placed++;
       }
     }
   },
@@ -436,7 +460,8 @@ export const stamps: GridDesign = {
     }
 
     if (foot) {
-      k.title(180, k.H - 120, 1500, {
+      // Reserve separate horizontal bands: title (180..1580), postmark (1640..2080), date (2160..3060).
+      k.title(180, k.H - 120, 1400, {
         font: "pinyon",
         size: 310,
         leading: 0.95,
@@ -444,8 +469,8 @@ export const stamps: GridDesign = {
         color: "accent",
         anchor: "bottom",
       });
-      k.mark("postmark", W - 1220, k.H - 340, 480, 220, { color: "ink", rot: -6 });
-      k.text(k.words.when, W - 1080, k.H - 150, 900, {
+      k.mark("postmark", 1640, k.H - 330, 440, 200, { color: "ink", rot: -5 });
+      k.text(k.words.when, 2160, k.H - 150, 900, {
         font: "newsreader-italic",
         size: 86,
         align: "right",

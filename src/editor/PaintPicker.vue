@@ -4,6 +4,7 @@ import { colorOf } from "../lib/render";
 import type { Paint } from "../lib/types";
 import { commit, doc } from "./state";
 
+const props = withDefaults(defineProps<{ label?: string }>(), { label: "Colour" });
 const model = defineModel<Paint>({ required: true });
 const PAINTS = [
   ["ink", "Text colour"],
@@ -22,7 +23,7 @@ function choose(paint: Paint): void {
 </script>
 
 <template>
-  <div class="flex flex-wrap gap-2.5" role="group" aria-label="Colour">
+  <div class="flex flex-wrap gap-2.5" role="group" :aria-label="props.label">
     <button
       v-for="[paint, name] in PAINTS"
       :key="paint"

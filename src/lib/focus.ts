@@ -1,6 +1,8 @@
-import type { PhotoMeta } from "./types";
+import type { Rect } from "./geometry";
+import type { PhotoLayer, PhotoMeta } from "./types";
 
 type Look = Pick<PhotoMeta, "w" | "h" | "columns" | "rows">;
+type Size = { width: number; height: number };
 
 /** Where to put a window of this share, so that it holds as much of what there is to see as possible. */
 function bestStart(weights: number[], share: number): number {
@@ -53,13 +55,94 @@ export const cropLoss = (photo: Pick<PhotoMeta, "w" | "h">, shape: number): numb
 
 /** The part of the picture to draw, in its own pixels. */
 export function sourceRect(
-  picture: { width: number; height: number },
+  picture: Size,
   shape: number,
   { fx, fy, zoom }: { fx: number; fy: number; zoom: number },
-): { x: number; y: number; w: number; h: number } {
+): Rect {
   const own = picture.width / picture.height;
   const w = (own > shape ? picture.height * shape : picture.width) / zoom;
   const h = (own > shape ? picture.height : picture.width / shape) / zoom;
 
   return { x: (picture.width - w) * fx, y: (picture.height - h) * fy, w, h };
+}
+
+/** Shared placement for drawing, panning and export sizing in both Fill (cover) and Fit (contain) modes. */
+export function photoPlacement(
+  picture: Size,
+  inner: Rect,
+  layer: Pick<PhotoLayer, "fx" | "fy" | "zoom" | "fit">,
+): { source: Rect; dest: Rect; scale: number } {
+  if (layer.fit === "contain") {
+    const scale = Math.min(inner.w / picture.width, inner.h / picture.height) * layer.zoom;
+    const w = picture.width * scale;
+    const h = picture.height * scale;
+
+    return {
+      source: { x: 0, y: 0, w: picture.width, h: picture.height },
+      dest: {
+        x: inner.x + (inner.w - w) * layer.fx,
+        y: inner.y + (inner.h - h) * layer.fy,
+        w,
+        h,
+      },
+      scale,
+    };
+  }
+
+  const scale = Math.max(inner.w / picture.width, inner.h / picture.height) * layer.zoom;
+
+  return {
+    source: sourceRect(picture, inner.w / inner.h, layer),
+    dest: inner,
+    scale,
+  };
+}
+
+/** Updates fx/fy for a pointer drag (dx, dy in board coordinates) matching the rendered photo placement and flips. */
+export function panPhoto(
+  layer: Pick<PhotoLayer, "fx" | "fy" | "zoom" | "rot" | "fit" | "flipX" | "flipY">,
+  picture: Size,
+  inner: Rect,
+  dx: number,
+  dy: number,
+): { fx: number; fy: number } {
+  const angle = (-layer.rot * Math.PI) / 180;
+  const by = {
+    x: dx * Math.cos(angle) - dy * Math.sin(angle),
+    y: dx * Math.sin(angle) + dy * Math.cos(angle),
+  };
+  const limit = (value: number) => Math.min(1, Math.max(0, value));
+  let { fx, fy } = layer;
+
+  if (layer.fit === "contain") {
+    const { dest } = photoPlacement(picture, inner, layer);
+    const spanX = inner.w - dest.w;
+    const spanY = inner.h - dest.h;
+
+    if (Math.abs(spanX) > 1) {
+      fx = limit(fx + by.x / spanX);
+    }
+
+    if (Math.abs(spanY) > 1) {
+      fy = limit(fy + by.y / spanY);
+    }
+
+    return { fx, fy };
+  }
+
+  const { scale } = photoPlacement(picture, inner, layer);
+  const freeX = picture.width * scale - inner.w;
+  const freeY = picture.height * scale - inner.h;
+  const signX = layer.flipX ? 1 : -1;
+  const signY = layer.flipY ? 1 : -1;
+
+  if (freeX > 1) {
+    fx = limit(fx + (signX * by.x) / freeX);
+  }
+
+  if (freeY > 1) {
+    fy = limit(fy + (signY * by.y) / freeY);
+  }
+
+  return { fx, fy };
 }

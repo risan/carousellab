@@ -253,8 +253,9 @@ function scrap(context: Context, w: number, h: number): void {
 }
 
 function tag(context: Context, w: number, h: number): void {
+  const short = Math.min(w, h);
   const cut = Math.min(h * 0.3, w * 0.28);
-  const r = h * 0.05;
+  const r = Math.min(w * 0.12, h * 0.05);
   shadowed(context, h, () => {
     context.beginPath();
     context.moveTo(cut, 0);
@@ -273,50 +274,65 @@ function tag(context: Context, w: number, h: number): void {
   // Crisp eyelet ring and delicate inset border.
   context.save();
   context.strokeStyle = "rgb(255 255 255 / 0.38)";
-  context.lineWidth = Math.max(1.5, h * 0.018);
+  context.lineWidth = Math.max(1.2, short * 0.018);
   context.beginPath();
   context.arc(cut * 0.72, h / 2, cut * 0.32, 0, TAU);
   context.stroke();
-  const inset = h * 0.1;
-  context.lineWidth = Math.max(1, h * 0.012);
-  context.beginPath();
-  context.roundRect(cut * 1.18, inset, w - cut * 1.18 - inset, h - inset * 2, r * 0.6);
-  context.stroke();
+  const inset = short * 0.1;
+  const innerW = w - cut * 1.18 - inset;
+
+  if (innerW > inset && h > inset * 2.5) {
+    context.lineWidth = Math.max(1, short * 0.012);
+    context.beginPath();
+    context.roundRect(cut * 1.18, inset, innerW, h - inset * 2, r * 0.6);
+    context.stroke();
+  }
+
   context.restore();
 }
 
 function ticket(context: Context, w: number, h: number): void {
+  const short = Math.min(w, h);
   const bite = Math.min(h * 0.13, w * 0.095);
+  const sideBite = Math.min(h * 0.18, w * 0.12);
   const tear = w * 0.73;
   context.beginPath();
   context.moveTo(0, 0);
   context.lineTo(tear - bite, 0);
   context.arc(tear, 0, bite, Math.PI, 0, true);
   context.lineTo(w, 0);
-  context.lineTo(w, h * 0.32);
-  context.arc(w, h * 0.5, h * 0.18, -Math.PI / 2, Math.PI / 2, true);
+  context.lineTo(w, h * 0.5 - sideBite);
+  context.arc(w, h * 0.5, sideBite, -Math.PI / 2, Math.PI / 2, true);
   context.lineTo(w, h);
   context.lineTo(tear + bite, h);
   context.arc(tear, h, bite, 0, Math.PI, true);
   context.lineTo(0, h);
-  context.lineTo(0, h * 0.68);
-  context.arc(0, h * 0.5, h * 0.18, Math.PI / 2, -Math.PI / 2, true);
+  context.lineTo(0, h * 0.5 + sideBite);
+  context.arc(0, h * 0.5, sideBite, Math.PI / 2, -Math.PI / 2, true);
   context.closePath();
 
-  for (let y = bite * 1.6; y < h - bite * 1.4; y += h * 0.09) {
-    context.moveTo(tear + h * 0.015, y);
-    context.arc(tear, y, h * 0.015, 0, TAU, true);
+  const holeR = Math.max(1, short * 0.015);
+  const holeStep = Math.max(holeR * 4.5, h * 0.09);
+
+  for (let y = bite * 1.6; y < h - bite * 1.4; y += holeStep) {
+    context.moveTo(tear + holeR, y);
+    context.arc(tear, y, holeR, 0, TAU, true);
   }
 
   context.fill();
 
   // Crisp inset vintage ticket hairline.
-  context.save();
-  context.strokeStyle = "rgb(255 255 255 / 0.36)";
-  context.lineWidth = Math.max(1.2, h * 0.014);
-  const pad = h * 0.11;
-  context.strokeRect(pad * 1.5, pad, tear - pad * 2.4, h - pad * 2);
-  context.restore();
+  const pad = short * 0.11;
+  const innerX = Math.max(sideBite + pad * 0.5, pad * 1.4);
+  const innerW = tear - bite - innerX - pad * 0.4;
+
+  if (innerW > pad && h > pad * 2.5) {
+    context.save();
+    context.strokeStyle = "rgb(255 255 255 / 0.36)";
+    context.lineWidth = Math.max(1.2, short * 0.014);
+    context.strokeRect(innerX, pad, innerW, h - pad * 2);
+    context.restore();
+  }
 }
 
 const paperclip = centered((context) => {
@@ -526,8 +542,9 @@ const crosshair = centered((context) => {
 });
 
 function pointer(context: Context, w: number, h: number): void {
-  const line = Math.max(2, h * 0.065);
-  const head = Math.min(w * 0.22, h * 0.42);
+  const short = Math.min(w, h);
+  const line = Math.max(1.5, Math.min(short * 0.1, h * 0.065));
+  const head = Math.min(w * 0.35, h * 0.42);
   const mid = h / 2;
   context.save();
   context.lineWidth = line;
@@ -535,22 +552,23 @@ function pointer(context: Context, w: number, h: number): void {
   context.lineJoin = "round";
   context.beginPath();
   context.moveTo(line, mid);
-  context.lineTo(w - line * 1.4, mid);
-  context.moveTo(w - head, mid - head * 0.72);
+  context.lineTo(Math.max(line, w - line * 1.4), mid);
+  context.moveTo(Math.max(line, w - head), Math.max(line, mid - head * 0.72));
   context.lineTo(w - line, mid);
-  context.lineTo(w - head, mid + head * 0.72);
+  context.lineTo(Math.max(line, w - head), Math.min(h - line, mid + head * 0.72));
   context.stroke();
   context.restore();
 }
 
 function dotted(context: Context, w: number, h: number): void {
-  const r = Math.max(2, h * 0.42);
+  const r = Math.max(1.5, Math.min(h * 0.42, w * 0.12));
+  const span = Math.max(0, w - 2 * r);
   const step = Math.max(r * 4.2, w / 16);
-  const count = Math.max(3, Math.floor((w - 2 * r) / step) + 1);
+  const count = span <= 0 ? 1 : Math.max(2, Math.floor(span / step) + 1);
   context.beginPath();
 
   for (let i = 0; i < count; i++) {
-    const x = r + (i * (w - 2 * r)) / (count - 1);
+    const x = count === 1 ? w / 2 : r + (i * span) / (count - 1);
     context.moveTo(x + r, h / 2);
     context.arc(x, h / 2, r, 0, TAU);
   }
@@ -862,16 +880,17 @@ export const MARKS: Record<MarkKind, Mark> = {
     name: "Bracket",
     size: [80, 320],
     draw: (context, w, h) => {
-      const line = Math.max(2.5, w * 0.055);
+      const line = Math.max(1.5, Math.min(w * 0.055, h * 0.08));
+      const curve = Math.min(h * 0.14, (h - 2 * line) / 2);
       context.save();
       context.lineWidth = line;
       context.lineCap = "round";
       context.lineJoin = "round";
       context.beginPath();
-      context.moveTo(w * 0.78, line);
-      context.quadraticCurveTo(w * 0.25, line, w * 0.25, h * 0.14);
-      context.lineTo(w * 0.25, h * 0.86);
-      context.quadraticCurveTo(w * 0.25, h - line, w * 0.78, h - line);
+      context.moveTo(w - line, line);
+      context.quadraticCurveTo(w * 0.25, line, w * 0.25, line + curve);
+      context.lineTo(w * 0.25, h - line - curve);
+      context.quadraticCurveTo(w * 0.25, h - line, w - line, h - line);
       context.stroke();
       context.restore();
     },

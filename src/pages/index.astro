@@ -230,6 +230,7 @@ const data = [
                 id={`tab-${category.id}`}
                 aria-controls={`panel-${category.id}`}
                 aria-selected={index === 0 ? "true" : "false"}
+                tabindex={index === 0 ? "0" : "-1"}
                 data-tab={category.id}
                 class:list={[
                   "tab-btn rounded-xl px-4 py-2 text-sm font-semibold transition-colors",
@@ -568,16 +569,21 @@ const data = [
         wrap.toggleAttribute("data-fade-right", !atEnd);
       }
 
-      function activate(id: string): void {
+      function activate(id: string, focusTab = false): void {
         for (const tab of tabs) {
           const on = tab.dataset.tab === id;
           tab.setAttribute("aria-selected", String(on));
+          tab.tabIndex = on ? 0 : -1;
           tab.classList.toggle("bg-plum", on);
           tab.classList.toggle("text-white", on);
           tab.classList.toggle("shadow-xs", on);
           tab.classList.toggle("text-plum-soft", !on);
           tab.classList.toggle("hover:bg-white/70", !on);
           tab.classList.toggle("hover:text-plum", !on);
+
+          if (on && focusTab) {
+            tab.focus();
+          }
         }
 
         for (const panel of panels) {
@@ -594,10 +600,32 @@ const data = [
         }
       }
 
-      for (const tab of tabs) {
+      for (const [index, tab] of tabs.entries()) {
         tab.addEventListener("click", () => {
           if (tab.dataset.tab) {
             activate(tab.dataset.tab);
+          }
+        });
+
+        tab.addEventListener("keydown", (event) => {
+          const nextIndex =
+            event.key === "ArrowRight"
+              ? (index + 1) % tabs.length
+              : event.key === "ArrowLeft"
+                ? (index - 1 + tabs.length) % tabs.length
+                : event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? tabs.length - 1
+                    : -1;
+
+          if (nextIndex >= 0) {
+            event.preventDefault();
+            const target = tabs[nextIndex]?.dataset.tab;
+
+            if (target) {
+              activate(target, true);
+            }
           }
         });
       }
@@ -612,13 +640,28 @@ const data = [
         const refresh = () => updateNav(wrap);
         rail.addEventListener("scroll", refresh, { passive: true });
         window.addEventListener("resize", refresh);
+
+        // Refresh navigation whenever lazy strip images arrive or change size.
+        const img = rail.querySelector("img");
+        img?.addEventListener("load", refresh);
+
+        if ("ResizeObserver" in window) {
+          const observer = new ResizeObserver(refresh);
+          observer.observe(rail);
+
+          if (rail.firstElementChild) {
+            observer.observe(rail.firstElementChild);
+          }
+        }
+
         refresh();
 
         for (const btn of wrap.querySelectorAll<HTMLButtonElement>("[data-dir]")) {
           btn.addEventListener("click", () => {
             const dir = Number(btn.dataset.dir);
             const step = Math.max(280, Math.round(rail.clientWidth * 0.62));
-            rail.scrollBy({ left: dir * step, behavior: "smooth" });
+            const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+            rail.scrollBy({ left: dir * step, behavior: isCalm ? "instant" : "smooth" });
           });
         }
 

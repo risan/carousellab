@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
+import { contrast as contrastRatio } from "../lib/color";
 import { FAVORITES } from "../lib/films";
 import { FONTS, cssFont } from "../lib/fonts";
 import { FRAMES } from "../lib/frames";
 import { MARKS } from "../lib/marks";
 import { formatExif } from "../lib/photos";
-import type { FrameKind, PhotoAdjust, PhotoLayer, TextLayer } from "../lib/types";
+import { colorOf } from "../lib/render";
+import type { FrameKind, Paint, PhotoAdjust, PhotoLayer, TextLayer } from "../lib/types";
 import FrameThumb from "./FrameThumb.vue";
 import Icon from "./Icon.vue";
 import PaintPicker from "./PaintPicker.vue";
@@ -118,6 +120,10 @@ function write(layer: TextLayer, value: string): void {
     setTitle(value);
   } else {
     layer.text = value;
+
+    if (layer.follows?.exif) {
+      delete layer.follows;
+    }
   }
 }
 
@@ -130,7 +136,14 @@ function toggleTextBg(layer: TextLayer): void {
   if (layer.bg) {
     delete layer.bg;
   } else {
-    layer.bg = layer.color === "paper" ? "ink" : "paper";
+    const palette = doc.value!.palette;
+    const fg = colorOf(layer.color, palette);
+    const choices: Paint[] = ["paper", "ink", "#ffffff", "#141414"];
+    layer.bg = choices.reduce((best, candidate) =>
+      contrastRatio(fg, colorOf(candidate, palette)) > contrastRatio(fg, colorOf(best, palette))
+        ? candidate
+        : best,
+    );
   }
 
   commit();
@@ -319,11 +332,13 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
       </div>
 
       <div v-if="photo.photo" class="grid gap-1.5">
-        <button type="button" class="btn btn-soft" @click="stampExif(photo)">
+        <button type="button" class="btn btn-soft" :disabled="!photoExif" @click="stampExif(photo)">
           <Icon name="camera" />
           Add camera EXIF stamp
         </button>
-        <p v-if="photoExif" class="truncate px-1 text-xs text-plum-soft">{{ photoExif }}</p>
+        <p class="truncate px-1 text-xs text-plum-soft">
+          {{ photoExif || "No camera EXIF metadata in this photo." }}
+        </p>
       </div>
 
       <div class="grid gap-2.5">
@@ -379,7 +394,7 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
         </div>
       </div>
 
-      <PaintPicker v-model="text.color" />
+      <PaintPicker v-model="text.color" label="Text colour" />
 
       <div class="grid gap-2.5">
         <label class="flex min-h-8 items-center gap-2.5 text-sm">
@@ -391,7 +406,7 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
           />
           Background highlight
         </label>
-        <PaintPicker v-if="text.bg" v-model="text.bg" />
+        <PaintPicker v-if="text.bg" v-model="text.bg" label="Highlight colour" />
         <label class="flex min-h-8 items-center gap-2.5 text-sm">
           <input
             type="checkbox"
