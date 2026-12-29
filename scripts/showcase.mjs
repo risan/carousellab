@@ -186,6 +186,7 @@ async function drawIcons() {
           .strip img {
             height: 100%;
             width: auto;
+            max-width: none;
             display: block;
           }
         </style>

@@ -129,6 +129,7 @@ export function followPhoto(
   frame: string,
   before: PhotoMeta | undefined,
   after: PhotoMeta | undefined,
+  keepPendingExif = false,
 ): void {
   const drop = new Set<string>();
 
@@ -144,15 +145,12 @@ export function followPhoto(
     }
 
     if (exif) {
-      const beforeStamp = formatExif(before?.exif);
       const afterStamp = formatExif(after?.exif);
 
-      if (beforeStamp && layer.text === beforeStamp) {
-        if (afterStamp) {
-          layer.text = afterStamp;
-        } else {
-          drop.add(layer.id);
-        }
+      if (afterStamp) {
+        layer.text = afterStamp;
+      } else if (!keepPendingExif) {
+        drop.add(layer.id);
       }
     }
 

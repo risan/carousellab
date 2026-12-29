@@ -62,8 +62,42 @@ function drawIsolated(
   layer: PhotoLayer,
   scale: number,
 ): void {
-  const pw = Math.max(1, Math.min(4096, Math.round(dest.w * scale)));
-  const ph = Math.max(1, Math.min(4096, Math.round(dest.h * scale)));
+  // Intersect dest with the current output canvas bounds so large multi-tile grids keep full resolution per tile.
+  let subDest = dest;
+  let subSource = source;
+
+  if (Math.abs(layer.rot) < 0.01 && context.canvas.width > 0 && context.canvas.height > 0) {
+    const inv = context.getTransform().inverse();
+    const tl = inv.transformPoint(new DOMPoint(0, 0));
+    const br = inv.transformPoint(new DOMPoint(context.canvas.width, context.canvas.height));
+    const visLeft = Math.max(dest.x, Math.min(tl.x, br.x) - 2 / scale);
+    const visTop = Math.max(dest.y, Math.min(tl.y, br.y) - 2 / scale);
+    const visRight = Math.min(dest.x + dest.w, Math.max(tl.x, br.x) + 2 / scale);
+    const visBottom = Math.min(dest.y + dest.h, Math.max(tl.y, br.y) + 2 / scale);
+
+    if (visRight <= visLeft || visBottom <= visTop) {
+      return;
+    }
+
+    const u0 = (visLeft - dest.x) / dest.w;
+    const u1 = (visRight - dest.x) / dest.w;
+    const v0 = (visTop - dest.y) / dest.h;
+    const v1 = (visBottom - dest.y) / dest.h;
+    const su0 = layer.flipX ? 1 - u1 : u0;
+    const su1 = layer.flipX ? 1 - u0 : u1;
+    const sv0 = layer.flipY ? 1 - v1 : v0;
+    const sv1 = layer.flipY ? 1 - v0 : v1;
+    subDest = { x: visLeft, y: visTop, w: visRight - visLeft, h: visBottom - visTop };
+    subSource = {
+      x: source.x + su0 * source.w,
+      y: source.y + sv0 * source.h,
+      w: (su1 - su0) * source.w,
+      h: (sv1 - sv0) * source.h,
+    };
+  }
+
+  const pw = Math.max(1, Math.min(4096, Math.round(subDest.w * scale)));
+  const ph = Math.max(1, Math.min(4096, Math.round(subDest.h * scale)));
   const buffer = document.createElement("canvas");
   buffer.width = pw;
   buffer.height = ph;
@@ -74,9 +108,19 @@ function drawIsolated(
   if (layer.flipX || layer.flipY) {
     bctx.translate(pw / 2, ph / 2);
     bctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
-    bctx.drawImage(picture, source.x, source.y, source.w, source.h, -pw / 2, -ph / 2, pw, ph);
+    bctx.drawImage(
+      picture,
+      subSource.x,
+      subSource.y,
+      subSource.w,
+      subSource.h,
+      -pw / 2,
+      -ph / 2,
+      pw,
+      ph,
+    );
   } else {
-    bctx.drawImage(picture, source.x, source.y, source.w, source.h, 0, 0, pw, ph);
+    bctx.drawImage(picture, subSource.x, subSource.y, subSource.w, subSource.h, 0, 0, pw, ph);
   }
 
   const image = bctx.getImageData(0, 0, pw, ph);
@@ -85,7 +129,7 @@ function drawIsolated(
 
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  context.drawImage(buffer, 0, 0, pw, ph, dest.x, dest.y, dest.w, dest.h);
+  context.drawImage(buffer, 0, 0, pw, ph, subDest.x, subDest.y, subDest.w, subDest.h);
   // Release backing store immediately on Safari.
   buffer.width = 0;
 }

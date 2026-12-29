@@ -18,8 +18,14 @@ const PAPER_TONES: Partial<Record<MarkKind, string>> = {
 };
 
 onMounted(() => {
+  const entry = MARKS[props.mark];
+
+  if (!entry) {
+    return;
+  }
+
   const context = canvas.value!.getContext("2d")!;
-  const { draw, size } = MARKS[props.mark];
+  const { draw, size } = entry;
   // A long strip shows only its start.
   const [w, h] = props.mark === "filmstrip" ? [440, 440] : size;
   const scale = 192 / Math.max(w, h);

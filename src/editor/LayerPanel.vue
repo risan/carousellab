@@ -36,7 +36,7 @@ const photo = computed(() => (selected.value?.type === "photo" ? selected.value 
 const text = computed(() => (selected.value?.type === "text" ? selected.value : undefined));
 const mark = computed(() => (selected.value?.type === "mark" ? selected.value : undefined));
 const name = computed(() =>
-  photo.value ? "Photo" : text.value ? "Text" : MARKS[mark.value!.mark].name,
+  photo.value ? "Photo" : text.value ? "Text" : (MARKS[mark.value!.mark]?.name ?? "Drawing"),
 );
 const photoExif = computed(() => {
   const id = photo.value?.photo;
@@ -138,7 +138,11 @@ function toggleTextBg(layer: TextLayer): void {
   } else {
     const palette = doc.value!.palette;
     const fg = colorOf(layer.color, palette);
-    const choices: Paint[] = ["paper", "ink", "#ffffff", "#141414"];
+    const isRole = layer.color in palette;
+    // Fixed-colour text gets a fixed background so switching palettes never hides it.
+    const choices: Paint[] = isRole
+      ? ["paper", "ink", "#ffffff", "#141414"]
+      : ["#ffffff", "#141414"];
     layer.bg = choices.reduce((best, candidate) =>
       contrastRatio(fg, colorOf(candidate, palette)) > contrastRatio(fg, colorOf(best, palette))
         ? candidate

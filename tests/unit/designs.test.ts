@@ -226,7 +226,7 @@ test("only Midnight and Numbers have a black and white film", () => {
   ]);
 });
 
-test("Contact roll places all film strips behind photos and never leaves empty rows", () => {
+test("Contact roll places all film strips behind photos and fills every exported row", () => {
   const design = GRIDS.find(({ id }) => id === "grid-contact")!;
   const words = { title: "Roll 01", when: "May 2026" };
 
@@ -238,8 +238,101 @@ test("Contact roll places all film strips behind photos and never leaves empty r
       (layer) => layer.type === "mark" && layer.mark === "filmstrip",
     );
 
-    expect(strips).toHaveLength(Math.min(3, count));
+    expect(strips).toHaveLength(3);
     expect(lastStrip).toBeLessThan(firstPhoto);
+  }
+});
+
+test("new profile grids leave zero blank exported posts for small photo sets", () => {
+  const newIds = [
+    "grid-editorial",
+    "grid-arches",
+    "grid-contact",
+    "grid-stamps",
+    "grid-panorama",
+    "grid-swiss",
+  ];
+  const words = { title: "Lisbon", when: "May 2026" };
+
+  for (const id of newIds) {
+    const design = GRIDS.find((grid) => grid.id === id)!;
+
+    for (const rows of [1, 2, 3]) {
+      for (const count of [1, 2, 3, 5, 7, 9]) {
+        const { layers } = planGrid({ design, photos: some(count), words, rows, seed: 1 });
+
+        for (let row = 0; row < rows; row++) {
+          for (let col = 0; col < COLUMNS; col++) {
+            const tx = col * WIDTH;
+            const ty = row * TILE;
+            const covered = layers.some((layer) => {
+              const h =
+                layer.type === "text"
+                  ? layer.size * layer.leading * Math.max(1, layer.lines)
+                  : layer.h;
+              const top =
+                layer.type === "text" && layer.anchor === "bottom" ? layer.y - h : layer.y;
+
+              return (
+                layer.x < tx + WIDTH - 20 &&
+                layer.x + layer.w > tx + 20 &&
+                top < ty + TILE - 20 &&
+                top + h > ty + 20
+              );
+            });
+            expect(covered, `${id} rows=${rows} count=${count} tile=(${col},${row})`).toBe(true);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("two-line cover titles stay clear of photos on Zine, Runway and Chronicle in all formats", () => {
+  const words = { title: "ABC\nDEF", when: "May 2026" };
+
+  for (const id of ["zine", "runway", "chronicle"]) {
+    const design = DESIGNS.find((item) => item.id === id)!;
+
+    for (const format of Object.keys(FORMATS) as FormatId[]) {
+      for (const seed of [1, 2]) {
+        const { layers } = plan({ design, photos: some(1), words, format, seed });
+        const title = layers.find((layer) => layer.type === "text" && layer.role === "title");
+        const firstPhoto = layers.find((layer) => layer.type === "photo");
+        expect(title && firstPhoto).toBeTruthy();
+
+        if (title?.type === "text" && firstPhoto?.type === "photo") {
+          const lineCount = Math.min(2, Math.max(1, title.lines || 2));
+          const h = title.size * title.leading * lineCount;
+          const top = title.anchor === "bottom" ? title.y - h : title.y;
+          const bottom = top + h;
+          const apart = bottom <= firstPhoto.y + 2 || top >= firstPhoto.y + firstPhoto.h - 2;
+          expect(
+            apart,
+            `${id} ${format} seed=${seed}: title [${top},${bottom}] vs photo [${firstPhoto.y},${firstPhoto.y + firstPhoto.h}]`,
+          ).toBe(true);
+        }
+      }
+    }
+  }
+});
+
+test("Cinema timecodes stay two-digit past ten slides", () => {
+  const design = DESIGNS.find(({ id }) => id === "cinema")!;
+  const { layers } = plan({
+    design,
+    photos: some(20),
+    words: { title: "After hours", when: "May 2026" },
+    format: "portrait",
+    seed: 1,
+  });
+  const codes = layers
+    .filter((layer) => layer.type === "text" && layer.text.startsWith("00:"))
+    .map((layer) => (layer.type === "text" ? layer.text : ""));
+  expect(codes.length).toBeGreaterThan(0);
+
+  for (const code of codes) {
+    expect(code).toMatch(/^00:\d{2}:\d{2}$/);
   }
 });
 

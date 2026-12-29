@@ -290,24 +290,31 @@ export const editorial: GridDesign = {
       return;
     }
 
-    // Row 1 cols 2-3: wide hero photo cleanly framed in the top-right two posts.
+    // Row 1 cols 2-3: wide hero photo cleanly framed in the top-right two posts (or full-height when only 1 photo).
+    if (shapes.length === 1) {
+      k.photo(WIDTH + 60, 120, 2 * WIDTH - 156, k.H - 240, { frame: "keyline" });
+      k.mark("block", 96, TILE + 60, WIDTH - 192, k.H - TILE - 180, { color: "soft" });
+
+      return;
+    }
+
     k.photo(WIDTH + 60, 120, 2 * WIDTH - 156, TILE - 220, { frame: "keyline" });
 
-    // Remaining rows: 3-column aligned frames so every column has clean rhythm.
+    // Remaining rows: 3-column aligned frames spanning full width so no exported post is ever blank.
     const rest = shapes.slice(1);
+    const cols = Math.min(rest.length, COLUMNS);
+    const colW = (W - 192 - 96 * (cols - 1)) / cols;
 
-    if (rest.length > 0) {
-      const cols = Math.min(rest.length, COLUMNS);
-      const colW = (W - 192 - 96 * (cols - 1)) / cols;
-
-      for (let i = 0; i < cols; i++) {
-        k.photo(96 + i * (colW + 96), TILE + 60, colW, k.H - TILE - 180, { frame: "keyline" });
-      }
+    for (let i = 0; i < cols; i++) {
+      k.photo(96 + i * (colW + 96), TILE + 60, colW, k.H - TILE - 180, { frame: "keyline" });
     }
   },
 };
 
-/** Places up to `rows * 3` tiles strictly inside Instagram's 1080x1440 cell bounds so seams never slice a frame. */
+/**
+ * Distributes up to `rows * 3` photos across Instagram's 1080x1440 rows so every photo row spans all 3 columns
+ * cleanly with zero empty exported tiles (while keeping 3-col photos strictly inside individual tiles).
+ */
 function tileGrid(
   rows: number,
   count: number,
@@ -322,33 +329,36 @@ function tileGrid(
     return { cells: [], usedRows: 0 };
   }
 
+  const maxPhotoRows =
+    reserveBottomRow && rows > 1 && count <= (rows - 1) * COLUMNS ? rows - 1 : rows;
+
   if (count === 1) {
-    const foot = reserveBottomRow && rows > 1 ? TILE : 0;
-    const availH = rows * TILE - foot - 2 * padY;
-    const w = Math.min(W - 2 * padX, availH * 0.8);
-    const h = Math.min(availH, w * 1.2);
+    const availH = maxPhotoRows * TILE - 2 * padY;
 
     return {
-      cells: [{ x: (W - w) / 2, y: padY + (availH - h) / 2, w, h, col: 1, row: 0 }],
-      usedRows: rows > 1 && reserveBottomRow ? rows - 1 : 1,
+      cells: [{ x: padX, y: padY, w: W - 2 * padX, h: availH, col: 0, row: 0 }],
+      usedRows: maxPhotoRows,
     };
   }
 
-  const cols = count === 2 ? 2 : COLUMNS;
-  const maxPhotoRows = reserveBottomRow && rows === 3 && count <= 6 ? 2 : rows;
-  const gridRows = Math.min(maxPhotoRows, Math.ceil(count / cols));
-  const placed = Math.min(count, cols * gridRows);
-  const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
-  const cellH = TILE - 2 * padY;
-  const cells = Array.from({ length: placed }, (_, i) => {
-    const col = i % cols;
-    const row = Math.floor(i / cols);
-    const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
+  const photoRows = Math.min(maxPhotoRows, count);
+  const placed = Math.min(count, photoRows * COLUMNS);
+  const cells: { x: number; y: number; w: number; h: number; col: number; row: number }[] = [];
+  const rowH = (maxPhotoRows * TILE) / photoRows;
 
-    return { x, y: row * TILE + padY, w: cellW, h: cellH, col, row };
-  });
+  for (let row = 0; row < photoRows; row++) {
+    const base = Math.floor(placed / photoRows);
+    const perRow = Math.min(COLUMNS, base + (row < placed % photoRows ? 1 : 0));
+    const cellW = perRow === COLUMNS ? WIDTH - 2 * padX : (W - (perRow + 1) * padX) / perRow;
+    const cellH = rowH - 2 * padY;
 
-  return { cells, usedRows: gridRows };
+    for (let col = 0; col < perRow; col++) {
+      const x = perRow === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
+      cells.push({ x, y: row * rowH + padY, w: cellW, h: cellH, col, row });
+    }
+  }
+
+  return { cells, usedRows: maxPhotoRows };
 }
 
 export const arches: GridDesign = {
@@ -406,23 +416,21 @@ export const contactGrid: GridDesign = {
   draw: (k, shapes) => {
     const rows = k.H / TILE;
     const total = Math.min(shapes.length, rows * 4);
-    const activeRows = total === 0 ? 1 : Math.min(rows, total);
     const stripH = 1140;
     const innerH = stripH * 0.74;
     const inset = stripH * 0.13;
-    const yOffset = ((rows - activeRows) * TILE) / 2;
 
-    // Distribute photos evenly across active strips so no strip is ever left empty.
+    // Draw a 35mm film strip across every exported row so no exported post is ever blank.
     const counts = Array.from(
-      { length: activeRows },
-      (_, row) => Math.floor(total / activeRows) + (row < total % activeRows ? 1 : 0),
+      { length: rows },
+      (_, row) => Math.floor(total / rows) + (row < total % rows ? 1 : 0),
     );
     const slots: { x: number; top: number; frameW: number; index: number }[] = [];
     let placed = 0;
 
     // 1. All structural film strips first so layout replacements stay above them.
-    for (let row = 0; row < activeRows; row++) {
-      const top = yOffset + row * TILE + (TILE - stripH) / 2;
+    for (let row = 0; row < rows; row++) {
+      const top = row * TILE + (TILE - stripH) / 2;
       k.mark("filmstrip", 0, top, W, stripH, { color: "ink" });
       const perRow = counts[row]!;
 
@@ -550,9 +558,11 @@ export const panorama: GridDesign = {
         k.photo(0, 84, W, TILE - 168);
       }
 
-      if (shapes.length === 2) {
+      if (shapes.length <= 1) {
+        k.mark("block", 72, TILE + 84, 2 * WIDTH - 120, TILE - 168, { color: "soft" });
+      } else if (shapes.length === 2) {
         k.photo(72, TILE + 84, 2 * WIDTH - 120, TILE - 168);
-      } else if (shapes.length >= 3) {
+      } else {
         k.photo(64, TILE + 84, WIDTH - 128, TILE - 168);
         k.photo(WIDTH + 64, TILE + 84, WIDTH - 128, TILE - 168);
       }
@@ -564,7 +574,8 @@ export const panorama: GridDesign = {
 
     // 3 rows: row 1 gallery plates, row 2 uninterrupted 3-post panorama, row 3 wide plate(s) + title card.
     if (shapes.length === 1) {
-      k.photo(0, TILE + 84, W, TILE - 168);
+      k.photo(0, 84, W, 2 * TILE - 168);
+      k.mark("block", 64, 2 * TILE + 84, 2 * WIDTH - 128, TILE - 168, { color: "soft" });
       panoramaCard(k, 2 * WIDTH + 72, 2 * TILE);
 
       return;
@@ -572,9 +583,11 @@ export const panorama: GridDesign = {
 
     if (shapes.length > 1) {
       const topCount = Math.min(3, Math.max(1, shapes.length - 1));
+      const topW = topCount === COLUMNS ? WIDTH - 128 : (W - 128 - 64 * (topCount - 1)) / topCount;
 
       for (let col = 0; col < topCount; col++) {
-        k.photo(col * WIDTH + 64, 84, WIDTH - 128, TILE - 168);
+        const x = topCount === COLUMNS ? col * WIDTH + 64 : 64 + col * (topW + 64);
+        k.photo(x, 84, topW, TILE - 168);
       }
 
       // Row 2: edge-to-edge 3-column horizontal panorama.
@@ -582,9 +595,11 @@ export const panorama: GridDesign = {
 
       const left = shapes.length - topCount - 1;
 
-      if (left === 1) {
+      if (left === 0) {
+        k.mark("block", 64, 2 * TILE + 84, 2 * WIDTH - 128, TILE - 168, { color: "soft" });
+      } else if (left === 1) {
         k.photo(64, 2 * TILE + 84, 2 * WIDTH - 128, TILE - 168);
-      } else if (left >= 2) {
+      } else {
         k.photo(64, 2 * TILE + 84, WIDTH - 128, TILE - 168);
         k.photo(WIDTH + 64, 2 * TILE + 84, WIDTH - 128, TILE - 168);
       }
@@ -612,36 +627,46 @@ export const swiss: GridDesign = {
 
     if (slots === 0) {
       k.text("01", pad, 48, 220, { font: "archivo", size: 64, lines: 1, color: "accent" });
-      k.mark("line", pad, 134, WIDTH - 2 * pad, 4, { color: "ink" });
-      k.title(pad, 190, WIDTH - 2 * pad, { font: "archivo", size: 170, caps: true, lines: 2 });
+      k.mark("line", pad, 134, W - 2 * pad, 4, { color: "ink" });
+      k.title(pad, 190, W - 2 * pad, { font: "archivo", size: 170, caps: true, lines: 2 });
 
       return;
     }
 
-    for (let i = 0; i < slots; i++) {
-      const col = i % COLUMNS;
-      const row = Math.floor(i / COLUMNS);
-      const tx = col * WIDTH;
-      const ty = row * TILE;
-      const num = k.number(i);
-      const label = i === 0 ? k.words.when : `${k.remark(i)} ${num}`;
+    // Span each row's photos cleanly across all 3 columns so small photo sets never produce blank exported tiles.
+    const usedRows = Math.min(rows, slots);
+    const rowH = k.H / usedRows;
+    let index = 0;
 
-      k.text(num, tx + pad, ty + 46, 200, {
-        font: "archivo",
-        size: 62,
-        lines: 1,
-        color: i === 0 ? "accent" : "ink",
-      });
-      k.text(label, tx + 300, ty + 58, WIDTH - 300 - pad, {
-        font: "mono",
-        size: 38,
-        caps: true,
-        align: "right",
-        lines: 1,
-        color: "ink",
-      });
-      k.mark("line", tx + pad, ty + 130, WIDTH - 2 * pad, 3, { color: "ink" });
-      k.photo(tx + pad, ty + 158, WIDTH - 2 * pad, TILE - 158 - pad);
+    for (let row = 0; row < usedRows; row++) {
+      const base = Math.floor(slots / usedRows);
+      const perRow = Math.min(COLUMNS, base + (row < slots % usedRows ? 1 : 0));
+      const cellW = W / perRow;
+      const ty = row * rowH;
+
+      for (let col = 0; col < perRow; col++) {
+        const tx = col * cellW;
+        const num = k.number(index);
+        const label = index === 0 ? k.words.when : `${k.remark(index)} ${num}`;
+
+        k.text(num, tx + pad, ty + 46, 200, {
+          font: "archivo",
+          size: 62,
+          lines: 1,
+          color: index === 0 ? "accent" : "ink",
+        });
+        k.text(label, tx + 300, ty + 58, cellW - 300 - pad, {
+          font: "mono",
+          size: 38,
+          caps: true,
+          align: "right",
+          lines: 1,
+          color: "ink",
+        });
+        k.mark("line", tx + pad, ty + 130, cellW - 2 * pad, 3, { color: "ink" });
+        k.photo(tx + pad, ty + 158, cellW - 2 * pad, rowH - 158 - pad);
+        index++;
+      }
     }
   },
 };

@@ -5,9 +5,9 @@
 Turns photos into seamless carousels for Instagram, in the browser. A photo, a line or a background goes on from one
 slide to the next one.
 
-- 20 designs that lay out any number of photos by themselves, and find what matters in each photo.
-- 10 designs for the profile grid: one picture that is cut into 3, 6 or 9 posts, numbered in the order of posting.
-- Film looks from [Film Lab](https://github.com/risan/filmlab), 21 palettes and palettes made from the photos.
+- 22 designs that lay out any number of photos by themselves, and find what matters in each photo.
+- 12 designs for the profile grid: one picture that is cut into 3, 6 or 9 posts, numbered in the order of posting.
+- Film looks from [Film Lab](https://github.com/risan/filmlab), 30 palettes and palettes made from the photos.
 - A free editor: move, resize, flip, fit or fill photos, adjust light and warmth, add EXIF stamps, words, tape and drawings.
 - From scratch: empty slides, preset and custom grids with merged cells, layers, exact places and opacity.
 - Saves up to 20 slides as JPEG or PNG, in 4:5, 3:4, 1:1 and 9:16.

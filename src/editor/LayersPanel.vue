@@ -23,7 +23,9 @@ function nameOf(layer: Layer): string {
     return (layer.photo && photos.get(layer.photo)?.meta.name) || "Empty frame";
   }
 
-  return layer.type === "text" ? layer.text.trim() || "Empty text" : MARKS[layer.mark].name;
+  return layer.type === "text"
+    ? layer.text.trim() || "Empty text"
+    : (MARKS[layer.mark]?.name ?? "Drawing");
 }
 </script>
 

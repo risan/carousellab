@@ -22,16 +22,18 @@ const solid = (path: string) => (context: Context, w: number, h: number) => {
 function tape(context: Context, w: number, h: number): void {
   const next = random(Math.round(w + h));
   const teeth = 11;
+  const tooth = Math.min(w * 0.12, h * 0.08);
+  const jitter = Math.min(w * 0.04, h * 0.025);
   context.save();
   context.globalAlpha *= 0.8;
   context.beginPath();
 
   for (let i = 0; i <= teeth; i++) {
-    context.lineTo((i % 2 ? 0 : h * 0.08) + next() * h * 0.025, (i / teeth) * h);
+    context.lineTo((i % 2 ? 0 : tooth) + next() * jitter, (i / teeth) * h);
   }
 
   for (let i = teeth; i >= 0; i--) {
-    context.lineTo(w - (i % 2 ? 0 : h * 0.08) - next() * h * 0.025, (i / teeth) * h);
+    context.lineTo(w - (i % 2 ? 0 : tooth) - next() * jitter, (i / teeth) * h);
   }
 
   context.closePath();
@@ -75,7 +77,7 @@ function string(context: Context, w: number, h: number): void {
 
 function barcode(context: Context, w: number, h: number): void {
   const next = random(7);
-  const total = 95;
+  const total = 96;
   const unit = w / total;
   const short = h * 0.84;
 
@@ -100,13 +102,19 @@ function barcode(context: Context, w: number, h: number): void {
 
 function filmstrip(context: Context, w: number, h: number): void {
   const holes = context.fillStyle;
+  context.save();
+  context.beginPath();
+  context.rect(0, 0, w, h);
+  context.clip();
   context.fillStyle = "#1c1816";
   context.fillRect(0, 0, w, h);
   context.fillStyle = holes;
-  // Exact divisors of 1080 keep adjacent strips aligned while scaling sprockets cleanly for contact sheets.
-  const pitch = h > 600 ? 120 : 60;
+  // Exact divisors of 1080 keep adjacent strips aligned while clamping pitch so sprockets stay inside short strips.
+  const basePitch = h > 600 ? 120 : 60;
+  const pitch = Math.min(basePitch, Math.max(8, h * 0.14));
   sprockets(context, 0, h * 0.068, w, pitch);
   sprockets(context, 0, h * 0.932, w, pitch);
+  context.restore();
 }
 
 function clip(context: Context, w: number, h: number): void {
@@ -272,13 +280,20 @@ function tag(context: Context, w: number, h: number): void {
     context.arc(cut * 0.72, h / 2, cut * 0.23, 0, TAU, true);
     context.fill();
   });
-  // Crisp eyelet ring and delicate inset border.
+  // Crisp eyelet ring and delicate inset border (only when box has room).
   context.save();
-  context.strokeStyle = "rgb(58 10 24 / 0.45)";
-  context.lineWidth = Math.max(1.5, short * 0.022);
   context.beginPath();
-  context.arc(cut * 0.72, h / 2, cut * 0.33, 0, TAU);
-  context.stroke();
+  context.rect(0, 0, w, h);
+  context.clip();
+
+  if (short >= 16) {
+    context.strokeStyle = "rgb(58 10 24 / 0.45)";
+    context.lineWidth = Math.max(1.2, short * 0.022);
+    context.beginPath();
+    context.arc(cut * 0.72, h / 2, cut * 0.33, 0, TAU);
+    context.stroke();
+  }
+
   const inset = short * 0.11;
   const innerW = w - cut * 1.2 - inset;
 
@@ -313,12 +328,14 @@ function ticket(context: Context, w: number, h: number): void {
   context.arc(0, h * 0.5, sideBite, Math.PI / 2, -Math.PI / 2, true);
   context.closePath();
 
-  const holeR = Math.max(1.2, short * 0.018);
+  const holeR = Math.min(short * 0.025, Math.max(1, short * 0.018));
   const holeStep = Math.max(holeR * 4.2, h * 0.095);
 
-  for (let y = bite * 1.6; y < h - bite * 1.4; y += holeStep) {
-    context.moveTo(tear + holeR, y);
-    context.arc(tear, y, holeR, 0, TAU, true);
+  if (h >= 24) {
+    for (let y = bite * 1.6; y < h - bite * 1.4; y += holeStep) {
+      context.moveTo(tear + holeR, y);
+      context.arc(tear, y, holeR, 0, TAU, true);
+    }
   }
 
   context.fill();
@@ -473,11 +490,14 @@ function slideMount(context: Context, w: number, h: number): void {
   context.lineTo(padX + (w - padX * 2) * 0.42, padY * 0.52);
   context.stroke();
 
-  // Small registration dot in bottom-right corner.
-  context.fillStyle = "rgb(58 10 24 / 0.35)";
-  context.beginPath();
-  context.arc(w - padX, h - padY * 0.48, Math.max(1.8, short * 0.022), 0, TAU);
-  context.fill();
+  // Small registration dot in bottom-right corner (clamped inside margin).
+  if (short >= 20) {
+    context.fillStyle = "rgb(58 10 24 / 0.35)";
+    context.beginPath();
+    context.arc(w - padX, h - padY * 0.48, Math.min(padY * 0.28, short * 0.022), 0, TAU);
+    context.fill();
+  }
+
   context.restore();
 }
 
@@ -1118,7 +1138,7 @@ export const MARKS: Record<MarkKind, Mark> = {
     draw: solid(closed(around(16, (i) => (i % 2 ? 10 : i % 4 ? 30 : 50)))),
   },
   burst: {
-    name: "Sunburst",
+    name: "Starburst",
     size: [280, 280],
     draw: solid(closed(around(36, (i) => (i % 2 ? 36 : 50)))),
   },

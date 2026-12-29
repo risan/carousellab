@@ -9,33 +9,63 @@ import {
   customLayout,
   gridCells,
   mergeCells,
+  placesOf,
   splitCell,
   type GridCell,
 } from "../lib/layouts";
 import { DRAWINGS, MARKS } from "../lib/marks";
 import { formatExif } from "../lib/photos";
+import type { PhotoLayer } from "../lib/types";
 import Icon from "./Icon.vue";
 import MarkThumb from "./MarkThumb.vue";
 import Slider from "./Slider.vue";
-import { addFrame, addMark, addText, doc, photos, useLayout } from "./state";
+import {
+  addFrame,
+  addMark,
+  addText,
+  doc,
+  layersOn,
+  middleSlide,
+  photos,
+  selectedId,
+  stampExif,
+  useLayout,
+} from "./state";
 
 const fonts = computed(() => designOf(doc.value!.design).fonts);
 const when = computed(() => whenOf(doc.value!.photos.flatMap((id) => photos.get(id)?.meta ?? [])));
-const firstExif = computed(() => {
-  for (const id of doc.value!.photos) {
-    const stamp = formatExif(photos.get(id)?.meta.exif);
-
-    if (stamp) {
-      return stamp;
-    }
-  }
-
-  return "";
-});
-const presets = computed(() => (doc.value!.rows ? GRID_LAYOUTS : LAYOUTS));
-const areaRatio = computed(
-  () => (doc.value!.rows ? COLUMNS * WIDTH : WIDTH) / heightOf(doc.value!),
+/** EXIF-bearing photo frames visible on the current slide (or grid), bound directly to their source frame. */
+const exifFrames = computed(() =>
+  layersOn(middleSlide.value).filter(
+    (layer): layer is PhotoLayer =>
+      layer.type === "photo" &&
+      Boolean(layer.photo && formatExif(photos.get(layer.photo)?.meta.exif)),
+  ),
 );
+const targetExifFrame = computed(
+  () => exifFrames.value.find((frame) => frame.id === selectedId.value) ?? exifFrames.value[0],
+);
+const presets = computed(() => (doc.value!.rows ? GRID_LAYOUTS : LAYOUTS));
+const areaSize = computed(() => ({
+  w: doc.value!.rows ? COLUMNS * WIDTH : WIDTH,
+  h: heightOf(doc.value!),
+}));
+const areaRatio = computed(() => areaSize.value.w / areaSize.value.h);
+const customPlaces = computed(() => {
+  const { w, h } = areaSize.value;
+  const rects = placesOf(
+    customLayout(cols.value, rows.value, margin.value, gap.value, cells.value),
+    { x: 0, y: 0, w, h },
+  );
+
+  return rects.map((rect, i) => ({
+    cell: cells.value[i]!,
+    left: `${(rect.x / w) * 100}%`,
+    top: `${(rect.y / h) * 100}%`,
+    width: `${(rect.w / w) * 100}%`,
+    height: `${(rect.h / h) * 100}%`,
+  }));
+});
 
 const texts = computed(() => [
   { name: "A big line", text: "Your words", font: fonts.value[0], size: 130, leading: 1 },
@@ -316,46 +346,25 @@ function stepTrack(which: "cols" | "rows", delta: number): void {
               width: areaRatio >= 1 ? '100%' : '9.25rem',
             }"
           >
-            <div
-              class="relative size-full overflow-hidden"
-              :style="{ padding: margin > 0 ? `${Math.max(4, Math.round(margin / 12))}px` : '0' }"
+            <button
+              v-for="({ cell: [x, y, w, h], left, top, width, height }, i) in customPlaces"
+              :key="`${x}-${y}-${w}-${h}`"
+              type="button"
+              class="absolute grid place-items-center text-white transition-colors"
+              :class="
+                mergeAnchor === i
+                  ? 'bg-tomato ring-2 ring-white ring-inset'
+                  : w > 1 || h > 1
+                    ? 'bg-plum hover:bg-plum/90'
+                    : 'bg-plum/80 hover:bg-plum'
+              "
+              :style="{ left, top, width, height }"
+              :aria-pressed="mergeAnchor === i"
+              :aria-label="`Cell ${i + 1}, row ${y + 1}, column ${x + 1}, ${w} by ${h}`"
+              @click="clickCell(i)"
             >
-              <div
-                class="relative size-full"
-                :style="{
-                  width: gap > 0 ? `calc(100% + ${Math.max(2, Math.round(gap / 12))}px)` : '100%',
-                  height: gap > 0 ? `calc(100% + ${Math.max(2, Math.round(gap / 12))}px)` : '100%',
-                  marginLeft: gap > 0 ? `-${Math.max(1, Math.round(gap / 24))}px` : '0',
-                  marginTop: gap > 0 ? `-${Math.max(1, Math.round(gap / 24))}px` : '0',
-                }"
-              >
-                <button
-                  v-for="([x, y, w, h], i) in cells"
-                  :key="`${x}-${y}-${w}-${h}`"
-                  type="button"
-                  class="absolute grid place-items-center border-white bg-clip-padding text-white transition-colors"
-                  :class="
-                    mergeAnchor === i
-                      ? 'bg-tomato ring-2 ring-white ring-inset'
-                      : w > 1 || h > 1
-                        ? 'bg-plum hover:bg-plum/90'
-                        : 'bg-plum/80 hover:bg-plum'
-                  "
-                  :style="{
-                    left: `${(x / cols) * 100}%`,
-                    top: `${(y / rows) * 100}%`,
-                    width: `${(w / cols) * 100}%`,
-                    height: `${(h / rows) * 100}%`,
-                    borderWidth: gap > 0 ? `${Math.max(1, Math.round(gap / 24))}px` : '0',
-                  }"
-                  :aria-pressed="mergeAnchor === i"
-                  :aria-label="`Cell ${i + 1}, row ${y + 1}, column ${x + 1}, ${w} by ${h}`"
-                  @click="clickCell(i)"
-                >
-                  <span class="text-xs font-bold">{{ i + 1 }}</span>
-                </button>
-              </div>
-            </div>
+              <span class="text-xs font-bold">{{ i + 1 }}</span>
+            </button>
             <!-- Overlay Instagram 3xN profile post seam guides when editing a profile grid. -->
             <template v-if="doc!.rows">
               <span
@@ -405,21 +414,18 @@ function stepTrack(which: "cols" | "rows", delta: number): void {
         </button>
       </div>
       <button
-        v-if="firstExif"
+        v-if="targetExifFrame"
         type="button"
         class="btn btn-soft"
-        @click="
-          addText({
-            text: firstExif,
-            font: 'mono',
-            size: 32,
-            caps: true,
-            tracking: 0.04,
-          })
-        "
+        @click="stampExif(targetExifFrame)"
       >
         <Icon name="camera" />
-        Camera EXIF
+        <span class="truncate">
+          Camera EXIF
+          <template v-if="exifFrames.length > 1 && targetExifFrame.photo">
+            ({{ photos.get(targetExifFrame.photo)?.meta.name }})
+          </template>
+        </span>
       </button>
     </div>
 

@@ -119,11 +119,11 @@ export const zine: Design = {
       k.text(k.words.when, 1160, k.H * 0.865, 820, { ...mono, caps: true });
     }),
     spread(1, 1, (k) => {
-      k.photo(110, k.H * 0.26, 860, k.H * 0.56, { frame: "torn", shadow: true, rot: -1.5 });
-      k.mark("tape", 120, k.H * 0.24, 180, 48, { color: "#f3e7d3", rot: -32 });
-      k.title(72, k.H * 0.06, 936, {
+      k.photo(110, k.H * 0.34, 860, k.H * 0.5, { frame: "torn", shadow: true, rot: -1.5 });
+      k.mark("tape", 120, k.H * 0.32, 180, 48, { color: "#f3e7d3", rot: -32 });
+      k.title(72, k.H * 0.05, 936, {
         font: "syne",
-        size: Math.min(156, k.H * 0.13),
+        size: Math.min(116, k.H * 0.098),
         leading: 0.94,
         tracking: -0.03,
         lines: 2,
@@ -239,11 +239,12 @@ export const runway: Design = {
       lookbookBar(k, 1);
     }),
     spread(1, 1, (k) => {
-      k.photo(72, 72, 936, k.H * 0.67, { frame: "keyline" });
+      k.photo(72, 72, 936, k.H * 0.58, { frame: "keyline" });
       k.title(72, k.H - 116, 936, {
         font: "gloock",
-        size: Math.min(156, k.H * 0.13),
+        size: Math.min(118, k.H * 0.1),
         leading: 0.95,
+        lines: 2,
         anchor: "bottom",
       });
       lookbookBar(k, 0);
@@ -402,13 +403,14 @@ export const chronicle: Design = {
       swissHead(k, 1, "NO. 01");
       k.title(60, 126, 960, {
         font: "archivo",
-        size: Math.min(136, k.H * 0.115),
+        size: Math.min(112, k.H * 0.095),
         leading: 0.94,
         tracking: -0.03,
         caps: true,
         lines: 2,
       });
-      k.photo(60, k.H * 0.31, 960, k.H - 118 - k.H * 0.31);
+      const photoTop = Math.round(Math.max(k.H * 0.34, 126 + Math.min(112, k.H * 0.095) * 2 + 24));
+      k.photo(60, photoTop, 960, k.H - 118 - photoTop);
     }),
   ],
   spreads: [
@@ -642,27 +644,27 @@ export const cinema: Design = {
     spread(2, 1, (k) => {
       const { y, h } = cinemaScope(k);
       const i = k.photo(0, y, 2160, h);
-      cinemaHud(k, 2, y, `00:0${k.before.slides}:24`);
+      cinemaHud(k, 2, y, `00:${String(k.before.slides).padStart(2, "0")}:24`);
       k.text(k.caption(i), 64, y + h + 44, 1100, { ...italic, size: 42 });
     }),
     spread(2, 2, (k) => {
       const { y, h } = cinemaScope(k);
       const a = k.photo(0, y, 1072, h);
       k.photo(1088, y, 1072, h);
-      cinemaHud(k, 2, y, `00:0${k.before.slides}:12`);
+      cinemaHud(k, 2, y, `00:${String(k.before.slides).padStart(2, "0")}:12`);
       k.text(k.caption(a), 64, y + h + 44, 960, { ...italic, size: 42 });
     }),
     spread(1, 1, (k) => {
       const { y, h } = cinemaScope(k);
       const i = k.photo(0, y, 1080, h);
-      cinemaHud(k, 1, y, `00:0${k.before.slides}:08`);
+      cinemaHud(k, 1, y, `00:${String(k.before.slides).padStart(2, "0")}:08`);
       k.text(k.caption(i), 64, y + h + 44, 952, { ...italic, size: 40, align: "center" });
     }),
     spread(1, 2, (k) => {
       const { y, h } = cinemaScope(k);
       k.photo(0, y, 534, h);
       k.photo(546, y, 534, h);
-      cinemaHud(k, 1, y, `00:0${k.before.slides}:18`);
+      cinemaHud(k, 1, y, `00:${String(k.before.slides).padStart(2, "0")}:18`);
     }),
     spread(1, 4, (k) => {
       const { y, h: bandH } = cinemaScope(k);

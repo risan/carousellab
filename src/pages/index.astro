@@ -652,9 +652,10 @@ const data = [
         for (const button of wrap.querySelectorAll<HTMLButtonElement>("[data-dir]")) {
           button.addEventListener("click", () => {
             const dir = Number(button.dataset.dir);
+            const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
             rail.scrollBy({
               left: dir * Math.max(260, Math.round(rail.clientWidth * 0.72)),
-              behavior: "smooth",
+              behavior: reduced ? "auto" : "smooth",
             });
           });
         }

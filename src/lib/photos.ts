@@ -31,15 +31,17 @@ export function formatShutter(seconds: number): string | undefined {
     return undefined;
   }
 
-  if (seconds >= 0.3) {
-    const rounded = Math.round(seconds * 10) / 10;
+  if (seconds < 0.5) {
+    const denom = Math.max(2, Math.round(1 / seconds));
 
-    return `${rounded}s`;
+    if (Math.abs(1 / denom - seconds) / seconds <= 0.04) {
+      return `1/${denom}s`;
+    }
   }
 
-  const denom = Math.max(1, Math.round(1 / seconds));
+  const rounded = Number(seconds.toFixed(seconds < 1 ? 2 : 1));
 
-  return `1/${denom}s`;
+  return `${rounded}s`;
 }
 
 function cleanCamera(make?: unknown, model?: unknown): string | undefined {
@@ -67,8 +69,14 @@ export function formatExif(exif?: PhotoExif): string {
   }
 
   const lens = exif.lens?.trim();
-  const hasFocalInLens =
-    Boolean(lens && exif.focal) && lens!.toLowerCase().includes(exif.focal!.toLowerCase());
+  const escapedFocal = exif.focal?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Deduplicate only standalone prime focal lengths, never zoom ranges like 24-70mm or 18-135mm.
+  const hasFocalInLens = Boolean(
+    lens &&
+    escapedFocal &&
+    !/\d+\s*[-–]\s*\d+\s*mm/i.test(lens) &&
+    new RegExp(`(?<![\\d-])${escapedFocal}(?!\\s*[-–])`, "i").test(lens),
+  );
   const parts = [
     exif.camera,
     lens,

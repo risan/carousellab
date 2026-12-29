@@ -123,7 +123,7 @@ test("ready places for photos stay on the slide and never lie on each other", ()
   }
 });
 
-test("camera EXIF formats available fields including lens and slow shutter speeds", () => {
+test("camera EXIF formats zoom lenses, prime lenses, and exact shutter speeds", () => {
   expect(
     formatExif({
       camera: "FUJIFILM X100V",
@@ -134,13 +134,17 @@ test("camera EXIF formats available fields including lens and slow shutter speed
       iso: 400,
     }),
   ).toBe("FUJIFILM X100V · 23mm f/2 · f/2 · 1/500s · ISO 400");
+  // Zoom ranges keep the actual capture focal length.
+  expect(formatExif({ lens: "24-70mm f/2.8", focal: "70mm" })).toBe("24-70mm f/2.8 · 70mm");
+  expect(formatExif({ lens: "18-135mm", focal: "35mm" })).toBe("18-135mm · 35mm");
   expect(formatExif({ lens: "50mm f/1.4" })).toBe("50mm f/1.4");
   expect(formatExif({ focal: "50mm", aperture: "f/1.8" })).toBe("50mm · f/1.8");
   expect(formatExif(undefined)).toBe("");
 
+  expect(formatShutter(1 / 3)).toBe("1/3s");
+  expect(formatShutter(0.35)).toBe("0.35s");
   expect(formatShutter(0.8)).toBe("0.8s");
   expect(formatShutter(0.6)).toBe("0.6s");
-  expect(formatShutter(0.4)).toBe("0.4s");
   expect(formatShutter(0.25)).toBe("1/4s");
   expect(formatShutter(1 / 500)).toBe("1/500s");
   expect(formatShutter(2)).toBe("2s");
@@ -170,6 +174,10 @@ test("photo placement and panning stay aligned across cover, contain, flip and r
   const flipped = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 0, flipX: true }, wide, inner, 40, 0);
   expect(normal.fx).toBeLessThan(0.5);
   expect(flipped.fx).toBeGreaterThan(0.5);
+
+  // Rotated 90deg cover mode: dragging vertically moves along the photo's horizontal axis.
+  const rotated = panPhoto({ fx: 0.5, fy: 0.5, zoom: 1, rot: 90 }, wide, inner, 0, 40);
+  expect(rotated.fx).toBeLessThan(0.5);
 });
 
 test("automatic EXIF stamps update on swap, drop when EXIF disappears, and respect manual edits", () => {
@@ -200,12 +208,19 @@ test("automatic EXIF stamps update on swap, drop when EXIF disappears, and respe
   followPhoto(layers, "f1", a, b);
   expect((layers[0] as TextLayer).text).toBe("Nikon FM2 · ISO 200");
 
-  // Replacing with a stripped photo removes the unedited auto-stamp.
+  // Bound stamps update even if the previous photo had unrecovered metadata, and hold while recovery is pending.
+  const stale: Layer[] = [stamp("Old settings")];
+  followPhoto(stale, "f1", stripped, b, true);
+  expect((stale[0] as TextLayer).text).toBe("Nikon FM2 · ISO 200");
+  followPhoto(stale, "f1", b, stripped, true);
+  expect(stale).toHaveLength(1);
+
+  // Replacing with a stripped photo removes the bound auto-stamp once metadata is known absent.
   followPhoto(layers, "f1", b, stripped);
   expect(layers).toHaveLength(0);
 
-  // Manually edited text is preserved even when replacing with an EXIF-bearing photo.
-  const edited: Layer[] = [stamp("My custom note")];
+  // Manually detached text (follows deleted on user edit) is preserved across swaps.
+  const edited: Layer[] = [{ ...stamp("My custom note"), follows: undefined }];
   followPhoto(edited, "f1", stripped, a);
   expect((edited[0] as TextLayer).text).toBe("My custom note");
 });
