@@ -253,3 +253,205 @@ export const wall: GridDesign = {
     }
   },
 };
+
+export const editorial: GridDesign = {
+  id: "grid-editorial",
+  name: "Editorial",
+  mood: "Magazine cover across your profile",
+  palette: "cocoa",
+  backdrop: "paper",
+  film: "kodak_portra_400",
+  fonts: ["bodoni", "hanken"],
+  frame: "keyline",
+  titles: ["Volume One", "Atelier", "Off Hours"],
+  remarks: ["Issue 01", "Special edition", "Collected works"],
+  draw: (k, shapes) => {
+    const meta = { font: "hanken", size: 68, caps: true, tracking: 0.12, lines: 1 } as const;
+
+    if (k.H === TILE) {
+      k.title(120, 130, 900, { font: "bodoni", size: 280, leading: 0.94, lines: 3 });
+      k.mark("line", 120, k.H - 240, 840, 4, { color: "soft" });
+      k.text(k.words.when, 120, k.H - 120, 840, { ...meta, size: 54, anchor: "bottom" });
+
+      if (shapes.length > 0) {
+        const box = { x: WIDTH + 60, y: 120, w: 2 * WIDTH - 180, h: k.H - 240 };
+
+        for (const { x, y, w, h } of framesIn(k, shapes.slice(0, 3), box, 48)) {
+          k.photo(x, y, w, h, { frame: "keyline" });
+        }
+      }
+
+      return;
+    }
+
+    k.text(k.remark(), 160, 120, 1200, meta);
+    k.text(k.words.when, W - 1360, 120, 1200, { ...meta, align: "right" });
+    k.mark("line", 160, 236, W - 320, 4, { color: "soft" });
+    k.title(160, 270, W - 320, {
+      font: "bodoni",
+      size: 560,
+      leading: 0.92,
+      tracking: -0.03,
+      align: "center",
+      lines: 1,
+    });
+    k.mark("line", 160, 840, W - 320, 4, { color: "soft" });
+
+    if (shapes.length > 0) {
+      const box = { x: 160, y: 920, w: W - 320, h: k.H - 1080 };
+
+      for (const { x, y, w, h } of framesIn(k, shapes.slice(0, 6), box, 64)) {
+        k.photo(x, y, w, h, { frame: "keyline" });
+      }
+    }
+  },
+};
+
+export const arches: GridDesign = {
+  id: "grid-arches",
+  name: "Arches",
+  mood: "Sculptural arched photo windows",
+  palette: "grape",
+  backdrop: "linen",
+  film: "fujifilm_pro_400h",
+  fonts: ["italiana", "newsreader-italic"],
+  frame: "arch",
+  titles: ["Sunlit rooms", "Colonnade", "Quiet hours"],
+  remarks: ["Selected"],
+  draw: (k, shapes) => {
+    const rows = k.H / TILE;
+    const foot = footOf(k) * 0.65;
+    const pad = 160;
+    const gap = 84;
+    const usableW = W - 2 * pad;
+    const usableH = k.H - 2 * pad - foot;
+
+    if (shapes.length === 1) {
+      const w = Math.min(usableW * 0.72, usableH * 0.78);
+      const h = Math.min(usableH, w * 1.28);
+      k.photo((W - w) / 2, pad + (usableH - h) / 2, w, h, { frame: "arch" });
+    } else if (shapes.length > 1) {
+      const cols = shapes.length === 2 ? 2 : 3;
+      const gridRows = Math.min(rows, Math.ceil(shapes.length / cols));
+      const count = Math.min(shapes.length, cols * gridRows);
+      const cellW = (usableW - gap * (cols - 1)) / cols;
+      const cellH = (usableH - gap * (gridRows - 1)) / gridRows;
+
+      for (let i = 0; i < count; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        k.photo(pad + col * (cellW + gap), pad + row * (cellH + gap), cellW, cellH, {
+          frame: (row + col) % 2 === 0 ? "arch" : "oval",
+        });
+      }
+    }
+
+    if (foot) {
+      k.mark("line", pad, k.H - foot - 30, usableW, 3, { color: "soft" });
+      k.title(pad, k.H - 130, 1800, {
+        font: "italiana",
+        size: 240,
+        leading: 0.95,
+        lines: 1,
+        anchor: "bottom",
+      });
+      k.text(k.words.when, W - pad - 960, k.H - 150, 960, {
+        font: "newsreader-italic",
+        size: 86,
+        align: "right",
+        anchor: "bottom",
+        lines: 1,
+      });
+    }
+  },
+};
+
+export const contactGrid: GridDesign = {
+  id: "grid-contact",
+  name: "Contact roll",
+  mood: "35mm film strips across the grid",
+  palette: "darkroom",
+  backdrop: "plain",
+  film: "kodak_ektar_100",
+  fonts: ["mono", "mono"],
+  frame: "none",
+  titles: ["ROLL 01", "36 EXPOSURES", "SELECTS"],
+  remarks: ["CONTACT SHEET"],
+  draw: (k, shapes) => {
+    const rows = k.H / TILE;
+    const stripH = 1040;
+    const innerH = stripH * 0.72;
+    const inset = stripH * 0.14;
+    const perRow = Math.min(4, Math.max(1, Math.ceil(shapes.length / rows)));
+    const isThree = perRow === COLUMNS;
+    const margin = isThree ? 48 : 90;
+    const gap = isThree ? 96 : 36;
+    const frameW = (W - 2 * margin - gap * (perRow - 1)) / perRow;
+    let placed = 0;
+
+    for (let row = 0; row < rows; row++) {
+      const top = row * TILE + (TILE - stripH) / 2;
+      k.mark("filmstrip", 0, top, W, stripH, { color: "ink" });
+
+      for (let col = 0; col < perRow && placed < shapes.length; col++) {
+        const x = margin + col * (frameW + gap);
+        k.photo(x, top + inset, frameW, innerH);
+        k.text(`${k.number(placed)}A`, x, top + stripH + 26, Math.min(frameW, 300), {
+          font: "mono",
+          size: 56,
+          lines: 1,
+          color: "ink",
+        });
+
+        if (placed === Math.min(shapes.length - 1, Math.floor(perRow / 2))) {
+          k.mark("circle", x - 30, top + inset - 36, frameW + 60, innerH + 72, {
+            color: "accent",
+            rot: -3,
+          });
+        }
+
+        placed++;
+      }
+    }
+  },
+};
+
+export const stamps: GridDesign = {
+  id: "grid-stamps",
+  name: "Postage sheet",
+  mood: "Perforated stamps and postmark",
+  palette: "forest",
+  backdrop: "paper",
+  film: "kodak_kodachrome_64",
+  fonts: ["pinyon", "newsreader-italic"],
+  frame: "stamp",
+  titles: ["Par avion", "Air mail", "Postage paid"],
+  remarks: ["Greetings"],
+  draw: (k, shapes) => {
+    const foot = footOf(k) * 0.72;
+    const box = { x: 180, y: 180, w: W - 360, h: k.H - 360 - foot };
+
+    for (const { x, y, w, h } of framesIn(k, shapes, box, 95)) {
+      k.photo(x, y, w, h, { frame: "stamp", shadow: true, rot: tilt(k, 2.5) });
+    }
+
+    if (foot) {
+      k.title(180, k.H - 120, 1500, {
+        font: "pinyon",
+        size: 310,
+        leading: 0.95,
+        lines: 1,
+        color: "accent",
+        anchor: "bottom",
+      });
+      k.mark("postmark", W - 1220, k.H - 340, 480, 220, { color: "ink", rot: -6 });
+      k.text(k.words.when, W - 1080, k.H - 150, 900, {
+        font: "newsreader-italic",
+        size: 86,
+        align: "right",
+        anchor: "bottom",
+        lines: 1,
+      });
+    }
+  },
+};

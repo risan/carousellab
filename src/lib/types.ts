@@ -22,6 +22,7 @@ export type FrameKind =
 export type MarkKind =
   | "circle"
   | "underline"
+  | "doubleUnderline"
   | "squiggle"
   | "scribble"
   | "arrow"
@@ -35,6 +36,9 @@ export type MarkKind =
   | "smile"
   | "spiral"
   | "bow"
+  | "quotes"
+  | "sprig"
+  | "bracket"
   | "cross"
   | "check"
   | "brush"
@@ -45,6 +49,12 @@ export type MarkKind =
   | "badge"
   | "petals"
   | "clover"
+  | "crescent"
+  | "diamond"
+  | "viewfinder"
+  | "crosshair"
+  | "pointer"
+  | "dotted"
   | "disc"
   | "ring"
   | "target"
@@ -62,6 +72,8 @@ export type MarkKind =
   | "ticket"
   | "paperclip"
   | "postmark"
+  | "stampFrame"
+  | "seal"
   | "barcode"
   | "filmstrip"
   | "clip"
@@ -112,6 +124,15 @@ interface Box {
   locked?: boolean;
 }
 
+export interface PhotoAdjust {
+  /** -50 to 50. */
+  exposure?: number;
+  /** -50 to 50. */
+  contrast?: number;
+  /** -50 to 50 (negative is cooler, positive is warmer). */
+  warmth?: number;
+}
+
 export interface PhotoLayer extends Box {
   type: "photo";
   h: number;
@@ -123,6 +144,11 @@ export interface PhotoLayer extends Box {
   fy: number;
   zoom: number;
   shadow: boolean;
+  /** Fill crops to cover the frame; fit shows the whole photo inside the frame. */
+  fit?: "cover" | "contain";
+  flipX?: boolean;
+  flipY?: boolean;
+  adjust?: PhotoAdjust;
   /** A darker edge that keeps text on the photo readable. */
   scrim?: "top" | "bottom";
   /** Another film than the rest of the carousel. An empty string means no film. */
@@ -146,6 +172,10 @@ export interface TextLayer extends Box {
   anchor: "top" | "bottom";
   /** The text gets smaller until it fits in this many lines. Zero lets it grow freely. */
   lines: number;
+  /** Optional pill/box fill behind the text for readability over busy photos. */
+  bg?: Paint;
+  /** Subtle drop shadow for legibility over bright or detailed photos. */
+  shadow?: boolean;
   /** Titles follow the title field, also when the design changes. */
   role?: "title";
   /** Which frame the design wrote this for, and what depends on the photo in it. */
@@ -153,6 +183,8 @@ export interface TextLayer extends Box {
     frame: string;
     /** The text is the day of the photo. This stands there when the photo has none. */
     remark?: string;
+    /** The text tracks the formatted EXIF camera stamp of the photo. */
+    exif?: boolean;
     /** The colour is readable on this part of the photo. */
     part?: PhotoPart;
   };
@@ -201,6 +233,15 @@ export interface Doc {
   updated: number;
 }
 
+export interface PhotoExif {
+  camera?: string;
+  lens?: string;
+  focal?: string;
+  aperture?: string;
+  shutter?: string;
+  iso?: number;
+}
+
 export interface PhotoMeta {
   id: string;
   name: string;
@@ -208,6 +249,8 @@ export interface PhotoMeta {
   h: number;
   /** The day it was taken, such as 2026-06-14. */
   date?: string;
+  /** Camera settings read from the file's EXIF header. */
+  exif?: PhotoExif;
   /** How light the photo is, from 0 to 1, in 8 x 8 parts. */
   light: number[];
   /** How much there is to see in each of 16 columns and 16 rows. */

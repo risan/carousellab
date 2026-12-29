@@ -38,6 +38,10 @@ const PATHS = {
   toTop: "M4 4h16M8 8h8v12H8z",
   toCenter: "M3 12h5M16 12h5M8 5h8v14H8z",
   toBottom: "M4 20h16M8 4h8v12H8z",
+  flipH: "M12 4v16M8 7 4 12l4 5zM16 7l4 5-4 5z",
+  flipV: "M4 12h16M7 8l5-4 5 4zM7 16l5 4 5-4z",
+  camera: "M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
 } as const;
 
 export type IconName = keyof typeof PATHS;

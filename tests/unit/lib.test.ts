@@ -4,9 +4,10 @@ import { nameFiles } from "../../src/lib/export";
 import { focusOf, sourceRect } from "../../src/lib/focus";
 import { FORMATS, changeFormat, partsOf } from "../../src/lib/formats";
 import { layerAt } from "../../src/lib/geometry";
-import { LAYOUTS, placesOf } from "../../src/lib/layouts";
+import { GRID_LAYOUTS, LAYOUTS, customLayout, placesOf } from "../../src/lib/layouts";
 import { DRAWINGS } from "../../src/lib/marks";
 import { PALETTES } from "../../src/lib/palettes";
+import { formatExif } from "../../src/lib/photos";
 import type { Doc, MarkLayer, PhotoLayer } from "../../src/lib/types";
 import { photo } from "./photo";
 
@@ -82,7 +83,17 @@ describe("focus", () => {
 test("ready places for photos stay on the slide and never lie on each other", () => {
   const area = { x: 1080, y: 0, w: 1080, h: 1350 };
 
-  for (const layout of LAYOUTS) {
+  for (const layout of [
+    ...LAYOUTS,
+    ...GRID_LAYOUTS,
+    customLayout(3, 2, 48, 24),
+    customLayout(3, 3, 60, 24, [
+      [0, 0, 2, 2],
+      [2, 0, 1, 1],
+      [2, 1, 1, 1],
+      [0, 2, 3, 1],
+    ]),
+  ]) {
     const places = placesOf(layout, area);
 
     for (const [i, { x, y, w, h }] of places.entries()) {
@@ -101,6 +112,20 @@ test("ready places for photos stay on the slide and never lie on each other", ()
       }
     }
   }
+});
+
+test("camera EXIF formats available fields with separators", () => {
+  expect(
+    formatExif({
+      camera: "FUJIFILM X100V",
+      focal: "23mm",
+      aperture: "f/2",
+      shutter: "1/500s",
+      iso: 400,
+    }),
+  ).toBe("FUJIFILM X100V · 23mm · f/2 · 1/500s · ISO 400");
+  expect(formatExif({ focal: "50mm", aperture: "f/1.8" })).toBe("50mm · f/1.8");
+  expect(formatExif(undefined)).toBe("");
 });
 
 test("each drawing is offered once", () => {

@@ -8,7 +8,52 @@ import { PALETTES } from "../lib/palettes";
 
 const title = "Carousel Lab – free seamless carousel maker for Instagram";
 const description =
-  "Turn your photos into a seamless Instagram carousel or a 3×3 profile grid in your browser. Finished designs, real film looks, no account, no watermark. Your photos stay on your device.";
+  "Turn your photos into a seamless Instagram carousel or a 3×3 profile grid in your browser. Finished designs, custom grids, real film looks, no account, no watermark. Your photos stay on your device.";
+
+const CATEGORIES = [
+  {
+    id: "editorial",
+    label: "Editorial",
+    description: "Moody night editions, arched windows and magazine spreads.",
+    designs: ["midnight", "atelier"],
+  },
+  {
+    id: "minimal",
+    label: "Minimal",
+    description: "Swiss typography, generous margins and sharp architectural rhythm.",
+    designs: ["lowercase", "chronicle"],
+  },
+  {
+    id: "film",
+    label: "Film",
+    description: "Darkroom 35mm contact sheets and subtitled cinema stills.",
+    designs: ["contact", "stills"],
+  },
+  {
+    id: "scrapbook",
+    label: "Scrapbook",
+    description: "Torn prints, washi tape, linen paper and handwritten notes.",
+    designs: ["zine", "daybook"],
+  },
+  {
+    id: "bold",
+    label: "Bold",
+    description: "High-fashion lookbooks and oversized poster statements.",
+    designs: ["runway", "loud"],
+  },
+];
+
+const SHOWN_GRIDS = [
+  "grid-editorial",
+  "grid-arches",
+  "grid-contact",
+  "grid-poster",
+  "grid-checkers",
+  "grid-stamps",
+];
+
+const FILMS = ["No film", "Portra 400", "Kodachrome 64", "CineStill 800T", "Tri-X 400"];
+
 const questions = [
   {
     question: "What is a seamless carousel?",
@@ -21,9 +66,14 @@ const questions = [
       "Choose Profile grid and add one photo or more. Carousel Lab cuts the picture into 3, 6 or 9 posts and numbers them. Post them one by one, from the bottom right to the top left, because Instagram shows the newest post first. A later post moves the picture by one place, so go on with three posts at a time.",
   },
   {
+    question: "Can I build my own custom grid layout?",
+    answer:
+      "Yes. Open the Add tool inside the editor and pick Custom grid to set your own columns, rows, gap and outer margin, and tap cells to merge them into hero slots.",
+  },
+  {
     question: "Is it really free?",
     answer:
-      "Yes. All designs, fonts, films and sizes are free. There is no watermark, no trial and no account. The source code is open.",
+      "Yes. All designs, fonts, films, custom grids and sizes are free. There is no watermark, no trial and no account. The source code is open.",
   },
   {
     question: "Where do my photos go?",
@@ -48,17 +98,20 @@ const questions = [
   {
     question: "Does it open RAW and HEIC photos?",
     answer:
-      "Yes. It opens iPhone photos (HEIC) and the RAW files of most cameras, next to JPEG, PNG and WebP.",
+      "Yes. It opens iPhone photos (HEIC) and the RAW files of most cameras, next to JPEG, PNG and WebP, and reads camera EXIF metadata for instant stamps.",
   },
 ];
-const SHOWN_GRIDS = ["grid-photo", "grid-checkers", "grid-collage", "grid-poster"];
-const FILMS = ["No film", "Portra 400", "Kodachrome 64", "CineStill 800T", "Tri-X 400"];
+
 /** Browsers keep these pictures for days, so the address has to change when a picture is drawn again. */
 const picture = (name: string) => {
   const file = readFileSync(`public/designs/${name}.webp`);
 
   return `/designs/${name}.webp?v=${createHash("sha256").update(file).digest("hex").slice(0, 8)}`;
 };
+
+const byId = new Map(DESIGNS.map((design) => [design.id, design]));
+const gridById = new Map(GRIDS.map((grid) => [grid.id, grid]));
+
 const data = [
   {
     "@context": "https://schema.org",
@@ -90,8 +143,27 @@ const data = [
   </head>
   <body class="overflow-x-clip bg-rose font-sans">
     <header class="flex items-center justify-between gap-4 px-5 py-5 sm:px-10">
-      <Wordmark />
-      <a href="/create" class="btn bg-white/60 hover:bg-white">
+      <a href="/" class="rounded-lg">
+        <Wordmark />
+      </a>
+      <nav
+        class="hidden items-center gap-7 text-sm font-semibold text-plum/80 md:flex"
+        aria-label="Sections"
+      >
+        <a href="#designs" class="transition-colors hover:text-plum">
+          Designs
+        </a>
+        <a href="#grids" class="transition-colors hover:text-plum">
+          Profile grid
+        </a>
+        <a href="#films" class="transition-colors hover:text-plum">
+          Film &amp; tools
+        </a>
+        <a href="#questions" class="transition-colors hover:text-plum">
+          FAQ
+        </a>
+      </nav>
+      <a href="/create" class="btn bg-white/75 shadow-xs hover:bg-white">
         <span>
           Open<span class="max-sm:sr-only"> the editor</span>
         </span>
@@ -99,115 +171,263 @@ const data = [
     </header>
 
     <main>
-      <section class="grid gap-8 px-5 pt-10 pb-12 sm:px-10 sm:pt-16 lg:grid-cols-[1.5fr_1fr] lg:items-end lg:gap-16">
-        <h1 class="font-wide text-[clamp(2.6rem,7.2vw,6.6rem)] leading-[0.92] font-extrabold text-balance">
+      <section class="grid gap-8 px-5 pt-8 pb-12 sm:px-10 sm:pt-14 lg:grid-cols-[1.45fr_1fr] lg:items-end lg:gap-16">
+        <h1 class="font-wide text-[clamp(2.6rem,7vw,6.4rem)] leading-[0.92] font-extrabold text-balance">
           Swipe, and the picture <span class="wide">goes on</span>
         </h1>
-        <div class="grid justify-items-start gap-6">
+        <div class="grid justify-items-start gap-5">
           <p class="max-w-md text-lg leading-relaxed text-pretty">
-            Carousel Lab turns your photos into a seamless Instagram carousel. Choose the photos,
-            get a finished design, and change what you like.
+            Turn your photos into a seamless Instagram carousel or a 3×3 profile grid in your
+            browser. Finished studio designs, real film looks, and custom grids—all editable.
           </p>
-          <a href="/create" class="btn btn-main h-14 px-7 text-lg">
-            Make a carousel
-          </a>
-          <p class="text-sm">Free. No account, no watermark. Your photos stay on your device.</p>
+          <div class="flex flex-wrap items-center gap-3">
+            <a href="/create" class="btn btn-main h-13 px-7 text-lg">
+              Make a carousel
+            </a>
+            <a href="/create?grid" class="btn h-13 bg-white/70 px-6 text-base hover:bg-white">
+              Profile grid
+            </a>
+          </div>
+          <p class="text-sm text-plum/80">
+            Free. No account, no watermark. Your photos never leave your device.
+          </p>
         </div>
       </section>
 
       <div class="overflow-x-clip pb-20 sm:pb-28">
         <div class="hero-strip relative w-max shadow-[0_30px_70px_-30px_rgb(58_10_24/0.55)]">
           <img
-            src={picture("midnight")}
+            src={picture("atelier")}
             width="2721"
             height="567"
-            alt="A black carousel of six slides. Large white words and a black and white photo of a cove run from the first slide into the second."
-            class="h-[clamp(19rem,42vw,35.4rem)] w-auto max-w-none"
+            alt="A seamless six-slide carousel in warm cocoa tones with arched and oval photo windows flowing across the folds."
+            class="h-[clamp(19rem,40vw,34rem)] w-auto max-w-none rounded-lg"
             fetchpriority="high"
           />
         </div>
       </div>
 
       <section class="bg-white py-20 sm:py-28" aria-labelledby="designs">
-        <div class="mb-12 grid gap-3 px-5 sm:px-10">
-          <h2 id="designs" class="font-wide text-4xl font-extrabold sm:text-6xl">
-            {DESIGNS.length} designs, already finished
-          </h2>
-          <p class="max-w-xl text-lg text-pretty">
-            Each one arranges your photos by their shape and finds what matters in them. Pick one to
-            start with it. You can switch at any time.
-          </p>
-        </div>
-        <ul class="grid grid-cols-1 gap-14">
-          {DESIGNS.map(({ id, name, mood }) => (
-            <li>
-              <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 sm:px-10">
-                <h3 class="text-xl font-bold">
-                  {name} <span class="font-normal text-plum-soft">{mood}</span>
-                </h3>
-                <a
-                  href={`/create?design=${id}`}
-                  class="btn btn-soft"
-                  aria-label={`Use the design ${name}`}
-                >
-                  Use this design
-                </a>
-              </div>
-              <div
-                class="strip overflow-x-auto px-5 sm:px-10"
-                tabindex="0"
-                role="group"
-                aria-label={`Slides of ${name}`}
+        <div class="mb-10 grid gap-6 px-5 sm:px-10 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div class="grid gap-3">
+            <h2 id="designs" class="font-wide text-4xl font-extrabold sm:text-6xl">
+              {DESIGNS.length} designs, already finished
+            </h2>
+            <p class="max-w-xl text-lg text-pretty text-plum-soft">
+              Each design matches photos to frames by their shape and finds the subject
+              automatically. Explore a style below, or switch designs at any time in the editor.
+            </p>
+          </div>
+          <div
+            class="flex flex-wrap gap-1.5 rounded-2xl bg-petal p-1.5"
+            role="tablist"
+            aria-label="Design styles"
+          >
+            {CATEGORIES.map((category, index) => (
+              <button
+                type="button"
+                role="tab"
+                id={`tab-${category.id}`}
+                aria-controls={`panel-${category.id}`}
+                aria-selected={index === 0 ? "true" : "false"}
+                data-tab={category.id}
+                class:list={[
+                  "tab-btn rounded-xl px-4 py-2 text-sm font-semibold transition-colors",
+                  index === 0
+                    ? "bg-plum text-white shadow-xs"
+                    : "text-plum-soft hover:bg-white/70 hover:text-plum",
+                ]}
               >
-                <div class="relative w-max overflow-hidden rounded-lg">
-                  <img
-                    src={picture(id)}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    class="h-[clamp(14rem,24vw,23rem)] w-auto max-w-none"
-                  />
-                </div>
-              </div>
-            </li>
+                {category.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div class="grid gap-14">
+          {CATEGORIES.map((category, index) => (
+            <div
+              id={`panel-${category.id}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${category.id}`}
+              data-panel={category.id}
+              hidden={index !== 0}
+              class="grid gap-12"
+            >
+              <p class="px-5 text-sm font-medium text-plum-soft sm:px-10">{category.description}</p>
+              <ul class="grid grid-cols-1 gap-12">
+                {category.designs.map((designId) => {
+                  const design = byId.get(designId)!;
+
+                  return (
+                    <li>
+                      <div class="mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 sm:px-10">
+                        <h3 class="text-xl font-bold">
+                          {design.name}{" "}
+                          <span class="font-normal text-plum-soft">{design.mood}</span>
+                        </h3>
+                        <a
+                          href={`/create?design=${design.id}`}
+                          class="btn btn-soft"
+                          aria-label={`Use the design ${design.name}`}
+                        >
+                          Use this design
+                        </a>
+                      </div>
+                      <div class="strip-wrap group relative" data-strip-wrap>
+                        <div
+                          class="strip-rail overflow-x-auto px-5 sm:px-10"
+                          tabindex="0"
+                          role="group"
+                          aria-label={`Slides of ${design.name}`}
+                          data-strip
+                        >
+                          <div class="relative w-max overflow-hidden rounded-xl shadow-[0_14px_36px_-18px_rgb(58_10_24/0.3)]">
+                            <img
+                              src={picture(design.id)}
+                              alt=""
+                              loading={index === 0 ? "eager" : "lazy"}
+                              decoding="async"
+                              draggable="false"
+                              class="pointer-events-none h-[clamp(14.5rem,24vw,22.5rem)] w-auto max-w-none select-none"
+                            />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          class="strip-nav strip-prev"
+                          aria-label={`Scroll ${design.name} left`}
+                          data-dir="-1"
+                          hidden
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            class="size-5"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M14 6l-6 6 6 6" />
+                          </svg>
+                        </button>
+                        <button
+                          type="button"
+                          class="strip-nav strip-next"
+                          aria-label={`Scroll ${design.name} right`}
+                          data-dir="1"
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            class="size-5"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M10 6l6 6-6 6" />
+                          </svg>
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
+
+        <div class="mt-16 border-t border-line px-5 pt-10 sm:px-10">
+          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="text-sm font-bold tracking-wide text-plum-soft uppercase">
+              All {DESIGNS.length} carousel designs
+            </h3>
+            <a
+              href="/create"
+              class="text-sm font-semibold text-tomato underline-offset-4 hover:underline"
+            >
+              Open editor to preview with your photos →
+            </a>
+          </div>
+          <ul class="flex flex-wrap gap-2">
+            {DESIGNS.map((design) => {
+              const palette = PALETTES[design.palette].colors;
+
+              return (
+                <li>
+                  <a
+                    href={`/create?design=${design.id}`}
+                    class="inline-flex items-center gap-2 rounded-full border border-line bg-petal/60 px-3.5 py-1.5 text-sm font-semibold transition-colors hover:border-rose hover:bg-petal"
+                  >
+                    <span
+                      class="size-3 rounded-full border border-black/15"
+                      style={`background:${palette.paper}; box-shadow: inset 0 0 0 2px ${palette.accent};`}
+                      aria-hidden="true"
+                    />
+                    {design.name}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </section>
 
       <section
         class="grid gap-10 bg-plum px-5 py-20 text-white sm:px-10 sm:py-28"
         aria-labelledby="grids"
       >
-        <div class="grid justify-items-start gap-5">
-          <h2 id="grids" class="font-wide text-4xl font-extrabold text-balance sm:text-6xl">
-            One picture over your whole profile
-          </h2>
-          <p class="max-w-xl text-lg text-pretty">
-            Carousel Lab cuts one photo or a collage into nine posts. Each post has a number, so you
-            know which one comes next.
-          </p>
-          <a href="/create?grid" class="btn btn-main h-14 px-7 text-lg">
+        <div class="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+          <div class="grid gap-4">
+            <h2 id="grids" class="font-wide text-4xl font-extrabold text-balance sm:text-6xl">
+              One picture over your whole profile
+            </h2>
+            <p class="max-w-xl text-lg text-pretty text-white/80">
+              {GRIDS.length} profile grid templates—from magazine covers and sculptural arches to
+              35mm contact sheets. Cut into 3, 6 or 9 numbered posts ready to upload in order.
+            </p>
+          </div>
+          <a href="/create?grid" class="btn btn-main h-13 justify-self-start px-7 text-lg">
             Make a profile grid
           </a>
         </div>
-        <ul class="grid grid-cols-2 gap-x-4 gap-y-6 sm:gap-x-8 lg:grid-cols-4">
-          {GRIDS.filter(({ id }) => SHOWN_GRIDS.includes(id)).map(({ id, name }) => (
-            <li>
-              <img
-                src={picture(id)}
-                width="648"
-                height="864"
-                alt=""
-                loading="lazy"
-                class="w-full"
-              />
-              <h3 class="pt-3 font-semibold">{name}</h3>
-            </li>
-          ))}
+        <ul class="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-7 lg:grid-cols-3">
+          {SHOWN_GRIDS.map((id) => {
+            const grid = gridById.get(id)!;
+
+            return (
+              <li>
+                <a
+                  href={`/create?design=${grid.id}`}
+                  class="group block overflow-hidden rounded-xl"
+                >
+                  <img
+                    src={picture(grid.id)}
+                    width="648"
+                    height="864"
+                    alt=""
+                    loading="lazy"
+                    class="w-full rounded-xl transition-transform duration-300 group-hover:scale-[1.02]"
+                  />
+                  <div class="flex items-baseline justify-between gap-2 pt-3">
+                    <h3 class="font-semibold">{grid.name}</h3>
+                    <span class="text-xs text-rose/80 transition-colors group-hover:text-white">
+                      Use →
+                    </span>
+                  </div>
+                  <p class="text-sm text-white/65">{grid.mood}</p>
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
-      <section class="grid gap-10 px-5 py-20 sm:px-10 sm:py-28" aria-labelledby="films">
+      <section class="grid gap-12 px-5 py-20 sm:px-10 sm:py-28" aria-labelledby="films">
         <div class="grid gap-3">
           <h2 id="films" class="font-wide text-4xl font-extrabold sm:text-6xl">
             One photo, five films
@@ -225,29 +445,56 @@ const data = [
             height="800"
             alt="A sea cave and a rocky coast, cut into five parts. Each part has the colours of another film."
             loading="lazy"
-            class="w-full rounded-lg"
+            class="w-full rounded-xl shadow-[0_18px_40px_-24px_rgb(58_10_24/0.4)]"
           />
-          <figcaption class="grid grid-cols-5 gap-1 pt-2 text-xs sm:text-base">
+          <figcaption class="grid grid-cols-5 gap-1 pt-2.5 text-xs font-medium sm:text-base">
             {FILMS.map((film) => (
               <span>{film}</span>
             ))}
           </figcaption>
         </figure>
-        <ul class="grid gap-x-10 gap-y-6 text-lg sm:grid-cols-3">
-          <li>
-            <strong class="block">Colours that fit</strong>
-            {Object.keys(PALETTES).length} hand-picked palettes, and three more that Carousel Lab
-            makes from the colours in your photos.
+        <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">Colours that fit</strong>
+            <p class="text-pretty text-plum-soft">
+              {Object.keys(PALETTES).length} hand-picked palettes, plus three more extracted
+              directly from the colours in your photos.
+            </p>
           </li>
-          <li>
-            <strong class="block">Everything can move</strong>
-            Drag, resize and turn photos, words, tape and drawings. Stretch one photo over two or
-            three slides.
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">Custom grids &amp; layouts</strong>
+            <p class="text-pretty text-plum-soft">
+              Choose from editorial presets or build your own columns, rows, margins and merged hero
+              cells in seconds.
+            </p>
           </li>
-          <li>
-            <strong class="block">See it before you post it</strong>
-            Swipe through the carousel as people will see it, and check how it looks on your
-            profile.
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">EXIF &amp; photo polish</strong>
+            <p class="text-pretty text-plum-soft">
+              Stamp camera, lens and ISO straight from EXIF, switch fill or fit, flip photos, and
+              fine-tune exposure, contrast and warmth.
+            </p>
+          </li>
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">Editorial marks &amp; typography</strong>
+            <p class="text-pretty text-plum-soft">
+              Layer calligraphic ink marks, viewfinder brackets, washi tape, highlights and drop
+              shadows anywhere across slide seams.
+            </p>
+          </li>
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">See it before you post it</strong>
+            <p class="text-pretty text-plum-soft">
+              Swipe through the carousel exactly as Instagram shows it, and check how your first
+              slide or grid lands on your profile.
+            </p>
+          </li>
+          <li class="rounded-2xl bg-white/65 p-6">
+            <strong class="mb-1.5 block text-lg">Private on your device</strong>
+            <p class="text-pretty text-plum-soft">
+              Opens JPEG, PNG, WebP, iPhone HEIC and camera RAW locally in your browser. Zero
+              uploads, zero watermarks.
+            </p>
           </li>
         </ul>
       </section>
@@ -261,11 +508,16 @@ const data = [
             <details class="group border-b border-line">
               <summary class="flex list-none items-center justify-between gap-4 py-5 text-xl font-semibold">
                 {question}
-                <span class="text-2xl font-normal group-open:rotate-45" aria-hidden="true">
+                <span
+                  class="text-2xl font-normal transition-transform group-open:rotate-45"
+                  aria-hidden="true"
+                >
                   +
                 </span>
               </summary>
-              <p class="max-w-2xl pb-6 text-lg leading-relaxed text-pretty">{answer}</p>
+              <p class="max-w-2xl pb-6 text-lg leading-relaxed text-pretty text-plum-soft">
+                {answer}
+              </p>
             </details>
           ))}
         </div>
@@ -288,11 +540,122 @@ const data = [
       <a class="underline underline-offset-4" href="https://filmlab.risanb.com">
         Film Lab
       </a>
-      <p class="w-full text-sm">
+      <p class="w-full text-sm text-plum/75">
         Carousel Lab is not connected to Instagram or to any maker of film. Their names are
         trademarks of their owners.
       </p>
     </footer>
+
+    <script>
+      const tabs = [...document.querySelectorAll<HTMLButtonElement>("[data-tab]")];
+      const panels = [...document.querySelectorAll<HTMLElement>("[data-panel]")];
+
+      function updateNav(wrap: Element): void {
+        const rail = wrap.querySelector<HTMLElement>("[data-strip]");
+        const prev = wrap.querySelector<HTMLButtonElement>(".strip-prev");
+        const next = wrap.querySelector<HTMLButtonElement>(".strip-next");
+
+        if (!rail || !prev || !next) {
+          return;
+        }
+
+        const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+        const atStart = rail.scrollLeft <= 4;
+        const atEnd = rail.scrollLeft >= max - 4;
+        prev.hidden = atStart;
+        next.hidden = atEnd;
+        wrap.toggleAttribute("data-fade-left", !atStart);
+        wrap.toggleAttribute("data-fade-right", !atEnd);
+      }
+
+      function activate(id: string): void {
+        for (const tab of tabs) {
+          const on = tab.dataset.tab === id;
+          tab.setAttribute("aria-selected", String(on));
+          tab.classList.toggle("bg-plum", on);
+          tab.classList.toggle("text-white", on);
+          tab.classList.toggle("shadow-xs", on);
+          tab.classList.toggle("text-plum-soft", !on);
+          tab.classList.toggle("hover:bg-white/70", !on);
+          tab.classList.toggle("hover:text-plum", !on);
+        }
+
+        for (const panel of panels) {
+          const on = panel.dataset.panel === id;
+          panel.hidden = !on;
+
+          if (on) {
+            requestAnimationFrame(() => {
+              for (const wrap of panel.querySelectorAll("[data-strip-wrap]")) {
+                updateNav(wrap);
+              }
+            });
+          }
+        }
+      }
+
+      for (const tab of tabs) {
+        tab.addEventListener("click", () => {
+          if (tab.dataset.tab) {
+            activate(tab.dataset.tab);
+          }
+        });
+      }
+
+      for (const wrap of document.querySelectorAll("[data-strip-wrap]")) {
+        const rail = wrap.querySelector<HTMLElement>("[data-strip]");
+
+        if (!rail) {
+          continue;
+        }
+
+        const refresh = () => updateNav(wrap);
+        rail.addEventListener("scroll", refresh, { passive: true });
+        window.addEventListener("resize", refresh);
+        refresh();
+
+        for (const btn of wrap.querySelectorAll<HTMLButtonElement>("[data-dir]")) {
+          btn.addEventListener("click", () => {
+            const dir = Number(btn.dataset.dir);
+            const step = Math.max(280, Math.round(rail.clientWidth * 0.62));
+            rail.scrollBy({ left: dir * step, behavior: "smooth" });
+          });
+        }
+
+        // Smooth click-and-drag panning on desktop without showing a native scrollbar.
+        let dragging = false;
+        let startX = 0;
+        let startLeft = 0;
+
+        rail.addEventListener("pointerdown", (event) => {
+          if (event.pointerType === "touch" || event.button !== 0) {
+            return;
+          }
+
+          dragging = true;
+          startX = event.clientX;
+          startLeft = rail.scrollLeft;
+          rail.setPointerCapture(event.pointerId);
+          rail.classList.add("is-dragging");
+        });
+
+        rail.addEventListener("pointermove", (event) => {
+          if (!dragging) {
+            return;
+          }
+
+          rail.scrollLeft = startLeft - (event.clientX - startX);
+        });
+
+        const endDrag = () => {
+          dragging = false;
+          rail.classList.remove("is-dragging");
+        };
+
+        rail.addEventListener("pointerup", endDrag);
+        rail.addEventListener("pointercancel", endDrag);
+      }
+    </script>
   </body>
 </html>
 
@@ -306,9 +669,80 @@ const data = [
     margin-left: clamp(1.25rem, 4vw, 2.5rem);
   }
 
-  .strip {
-    scrollbar-width: thin;
-    scrollbar-color: var(--color-rose) transparent;
+  .strip-rail {
+    cursor: grab;
+    scrollbar-width: none;
+  }
+
+  .strip-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .strip-rail.is-dragging {
+    cursor: grabbing;
+  }
+
+  .strip-wrap::before,
+  .strip-wrap::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset-block: 0;
+    width: clamp(1.75rem, 5vw, 4.5rem);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .strip-wrap::before {
+    left: 0;
+    background: linear-gradient(to right, white 15%, transparent);
+  }
+
+  .strip-wrap::after {
+    right: 0;
+    background: linear-gradient(to left, white 15%, transparent);
+  }
+
+  .strip-wrap[data-fade-left]::before,
+  .strip-wrap[data-fade-right]::after {
+    opacity: 1;
+  }
+
+  .strip-nav {
+    position: absolute;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    transform: translateY(-50%);
+    border-radius: 9999px;
+    border: 1px solid rgb(58 10 24 / 0.12);
+    background: rgb(255 255 255 / 0.92);
+    color: var(--color-plum);
+    box-shadow: 0 8px 24px -8px rgb(58 10 24 / 0.4);
+    backdrop-filter: blur(8px);
+    transition:
+      transform 0.15s,
+      background-color 0.15s;
+  }
+
+  .strip-nav:hover {
+    background: white;
+    transform: translateY(-50%) scale(1.06);
+  }
+
+  .strip-nav[hidden] {
+    display: none;
+  }
+
+  .strip-prev {
+    left: clamp(0.75rem, 2.5vw, 1.75rem);
+  }
+
+  .strip-next {
+    right: clamp(0.75rem, 2.5vw, 1.75rem);
   }
 
   /* The strip goes sideways while the page scrolls, like a swipe. */

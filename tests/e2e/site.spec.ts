@@ -15,6 +15,10 @@ test("the home page leads to every design", async ({ page }) => {
     return answers.filter(({ ok }) => !ok).map(({ url }) => url);
   });
   expect(missing).toEqual([]);
+  // Category tabs switch visible design panels cleanly.
+  await page.getByRole("tab", { name: "Film" }).click();
+  await expect(page.getByRole("link", { name: "Use the design Contact sheet" })).toBeVisible();
+  await page.getByRole("tab", { name: "Editorial" }).click();
   await page.getByRole("link", { name: "Use the design Midnight" }).click();
   await page.locator("input[type=file]").setInputFiles(PHOTOS);
   await expect(page.locator("[data-design=midnight]")).toHaveAttribute("aria-pressed", "true");

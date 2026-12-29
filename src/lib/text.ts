@@ -128,11 +128,16 @@ export function layoutText(layer: TextLayer): TextLayout {
 }
 
 /** Draws into a box that starts at 0, 0. */
-export function drawText(context: Context, layer: TextLayer, color: string): void {
+export function drawText(
+  context: Context,
+  layer: TextLayer,
+  color: string,
+  bgColor?: string,
+  scale = 1,
+): void {
   const { lines, size, lineHeight } = layoutText(layer);
   const tracking = layer.tracking * size;
   context.font = cssFont(layer.font, size);
-  context.fillStyle = color;
   context.textBaseline = "alphabetic";
   context.textAlign = "left";
   const canSpace: boolean = "letterSpacing" in context;
@@ -141,11 +146,48 @@ export function drawText(context: Context, layer: TextLayer, color: string): voi
     context.letterSpacing = `${tracking}px`;
   }
 
-  for (const [i, line] of lines.entries()) {
+  const measured = lines.map((line) => {
     const metrics = context.measureText(line);
     const width = canSpace ? metrics.width : widthOf(context, line, tracking);
     const free = layer.w - width + (layer.align === "right" ? tracking : 0);
-    let x = layer.align === "center" ? free / 2 : layer.align === "right" ? free : 0;
+    const x = layer.align === "center" ? free / 2 : layer.align === "right" ? free : 0;
+
+    return { line, width, x };
+  });
+
+  if (bgColor) {
+    const padX = size * 0.34;
+    const padY = size * 0.14;
+    const boxH = size + padY * 2;
+    const radius = Math.min(boxH / 2, size * 0.22);
+    context.save();
+    context.fillStyle = bgColor;
+
+    for (const [i, { line, width, x }] of measured.entries()) {
+      if (!line.trim()) {
+        continue;
+      }
+
+      const top = i * lineHeight + (lineHeight - boxH) / 2;
+      context.beginPath();
+      context.roundRect(x - padX, top, width + padX * 2, boxH, radius);
+      context.fill();
+    }
+
+    context.restore();
+  }
+
+  context.save();
+  context.fillStyle = color;
+
+  if (layer.shadow) {
+    context.shadowColor = "rgb(0 0 0 / 0.36)";
+    context.shadowBlur = size * 0.18 * scale;
+    context.shadowOffsetY = size * 0.05 * scale;
+  }
+
+  for (const [i, { line, x: startX }] of measured.entries()) {
+    let x = startX;
     const y = i * lineHeight + lineHeight / 2 + size * 0.34;
 
     if (canSpace || tracking === 0) {
@@ -158,6 +200,8 @@ export function drawText(context: Context, layer: TextLayer, color: string): voi
       x += context.measureText(letter).width + tracking;
     }
   }
+
+  context.restore();
 
   if (canSpace) {
     context.letterSpacing = "0px";

@@ -322,3 +322,50 @@ test("a framed photo fades as a whole", async ({ page }) => {
     expect(Math.abs(value - (full[i]! + 255) / 2)).toBeLessThan(4);
   }
 });
+
+test("custom grid builder merges cells and applies photo slots", async ({ page }) => {
+  await page.goto("/create");
+  await page.getByRole("button", { name: "or build your own from scratch" }).click();
+  await openTool(page, "Photos");
+  await page.locator("input[type=file]").setInputFiles(PHOTOS);
+  await withoutFilm(page);
+
+  await openTool(page, "Add");
+  await page.getByRole("button", { name: "Custom grid" }).click();
+  await page.getByRole("button", { name: "More columns" }).click();
+  // Merge cells 1 and 2 into a 2x1 hero slot (leaving 5 total slots in a 3x2 grid).
+  await page.getByRole("button", { name: "Cell 1, 1 by 1" }).click();
+  await page.getByRole("button", { name: "Cell 2, 1 by 1" }).click();
+  await page.getByRole("button", { name: /Apply 3×2 grid \(5 slots\)/ }).click();
+
+  await openTool(page, "Layers");
+  await expect(page.getByRole("listitem")).toHaveCount(5);
+});
+
+test("photo fit, flip, light controls, EXIF stamp and text highlight work", async ({ page }) => {
+  await start(page, PHOTOS.slice(0, 1), "gallery");
+  await withoutFilm(page);
+  await clickSlide(page, 0.5, 0.4);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Fit", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByRole("button", { name: "Flip horizontally" }).click();
+  await expect(page.getByRole("button", { name: "Flip horizontally" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.getByText("Light and colour").click();
+  await page.getByLabel("Exposure").fill("20");
+  await expect(page.getByRole("button", { name: "Reset light and colour" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset light and colour" }).click();
+  await expect(page.getByRole("button", { name: "Reset light and colour" })).toBeHidden();
+
+  await page.getByRole("button", { name: "Add camera EXIF stamp" }).click();
+  await expect(page.locator("#layer-text")).toHaveValue(/ISO 400|mm/);
+  await page.getByLabel("Background highlight").check();
+  await page.getByLabel("Soft shadow").check();
+  await expect(page.getByLabel("Background highlight")).toBeChecked();
+  await expect(page.getByLabel("Soft shadow")).toBeChecked();
+});

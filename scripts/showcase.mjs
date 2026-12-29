@@ -7,6 +7,11 @@ const ADDRESS = "http://localhost:4391";
 const SCENES = {
   lowercase: "seed=2&photos=9&when=May+2026&title=meanwhile",
   midnight: "seed=2&photos=11&when=May+2026&title=still+awake",
+  atelier: "seed=1&photos=9&when=May+2026&title=Quiet+hours",
+  zine: "seed=1&photos=9&when=May+2026&title=Issue+01",
+  runway: "seed=1&photos=9&when=May+2026&title=Lookbook",
+  daybook: "seed=1&photos=9&when=May+2026&title=Field+notes",
+  chronicle: "seed=1&photos=9&when=May+2026&title=DISPATCH",
   receipt: "seed=2&photos=9&when=May+2026&title=No+refunds",
   booth: "seed=1&photos=16&when=May+2026&title=take+four",
   numbers: "seed=1&photos=10&when=May+2026&title=in+no+order",
@@ -21,6 +26,10 @@ const SCENES = {
   index: "seed=1&photos=10&when=May+2026",
   stills: "seed=1&photos=7&when=May+2026",
   "grid-photo": "photos=1",
+  "grid-editorial": "photos=4&title=Volume+One&when=May+2026",
+  "grid-arches": "photos=6&title=Sunlit+rooms&when=May+2026",
+  "grid-contact": "photos=9&when=May+2026",
+  "grid-stamps": "photos=6&title=Par+avion&when=May+2026",
   "grid-checkers": "photos=9&title=meanwhile&when=May+2026",
   "grid-collage": "photos=9",
   "grid-poster": "names=lighthouse&title=Go+outside&when=May+2026",
@@ -108,7 +117,7 @@ async function drawIcons() {
   await page.goto(ADDRESS, { waitUntil: "networkidle" });
   await page.addStyleTag({
     content:
-      "header .btn, section .btn, section p { display: none } header { zoom: 1.7; padding-left: 22px }",
+      "header nav, header .btn, section .btn, section p { display: none } header { zoom: 1.7; padding-left: 22px }",
   });
   await page.screenshot({ path: "public/share.jpg", type: "jpeg", quality: 88 });
 

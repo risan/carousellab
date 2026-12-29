@@ -21,6 +21,21 @@ export const filmOf = (doc: Doc, layer: PhotoLayer): string => layer.film ?? doc
 
 export const colorOf = (paint: Paint, palette: Palette): string => palette[paint as Role] ?? paint;
 
+function filterFor(layer: PhotoLayer): string {
+  const { exposure = 0, contrast = 0 } = layer.adjust ?? {};
+  const parts: string[] = [];
+
+  if (exposure !== 0) {
+    parts.push(`brightness(${(1 + exposure / 100).toFixed(3)})`);
+  }
+
+  if (contrast !== 0) {
+    parts.push(`contrast(${(1 + contrast / 100).toFixed(3)})`);
+  }
+
+  return parts.join(" ");
+}
+
 function drawPhoto(
   context: Context,
   layer: PhotoLayer,
@@ -45,20 +60,79 @@ function drawPhoto(
         return;
       }
 
-      const source = sourceRect(picture, inner.w / inner.h, layer);
+      const isContain = layer.fit === "contain";
+      let dest = inner;
+
+      if (isContain) {
+        context.fillStyle = doc.palette.paper;
+        context.fillRect(inner.x, inner.y, inner.w, inner.h);
+        const fitScale = Math.min(inner.w / picture.width, inner.h / picture.height) * layer.zoom;
+        const dw = picture.width * fitScale;
+        const dh = picture.height * fitScale;
+        dest = {
+          x: inner.x + (inner.w - dw) * layer.fx,
+          y: inner.y + (inner.h - dh) * layer.fy,
+          w: dw,
+          h: dh,
+        };
+      }
+
+      const source = isContain
+        ? { x: 0, y: 0, w: picture.width, h: picture.height }
+        : sourceRect(picture, inner.w / inner.h, layer);
+
+      context.save();
       context.imageSmoothingEnabled = true;
       context.imageSmoothingQuality = "high";
-      context.drawImage(
-        picture,
-        source.x,
-        source.y,
-        source.w,
-        source.h,
-        inner.x,
-        inner.y,
-        inner.w,
-        inner.h,
-      );
+
+      const filter = filterFor(layer);
+
+      if (filter && "filter" in context) {
+        context.filter = filter;
+      }
+
+      if (layer.flipX || layer.flipY) {
+        context.translate(dest.x + dest.w / 2, dest.y + dest.h / 2);
+        context.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+        context.drawImage(
+          picture,
+          source.x,
+          source.y,
+          source.w,
+          source.h,
+          -dest.w / 2,
+          -dest.h / 2,
+          dest.w,
+          dest.h,
+        );
+      } else {
+        context.drawImage(
+          picture,
+          source.x,
+          source.y,
+          source.w,
+          source.h,
+          dest.x,
+          dest.y,
+          dest.w,
+          dest.h,
+        );
+      }
+
+      context.restore();
+
+      const warmth = layer.adjust?.warmth ?? 0;
+
+      if (warmth !== 0) {
+        context.save();
+        context.globalCompositeOperation = "soft-light";
+        context.fillStyle =
+          warmth > 0
+            ? `rgb(255 170 72 / ${((warmth / 50) * 0.45).toFixed(3)})`
+            : `rgb(78 152 255 / ${((-warmth / 50) * 0.45).toFixed(3)})`;
+        context.fillRect(dest.x, dest.y, dest.w, dest.h);
+        context.restore();
+      }
 
       if (layer.scrim) {
         const top = layer.scrim === "top";
@@ -115,7 +189,13 @@ function drawLayer(
   if (layer.type === "photo") {
     drawPhoto(context, layer, doc, pictures, scale);
   } else if (layer.type === "text") {
-    drawText(context, layer, colorOf(layer.color, doc.palette));
+    drawText(
+      context,
+      layer,
+      colorOf(layer.color, doc.palette),
+      layer.bg ? colorOf(layer.bg, doc.palette) : undefined,
+      scale,
+    );
   } else {
     const color = colorOf(layer.color, doc.palette);
     context.fillStyle = color;

@@ -1,18 +1,35 @@
 import { blank } from "./blank";
 import { issue, loud } from "./bold";
 import { contact, stills } from "./film";
-import { checkers, collage, pinned, poster, wall, whole } from "./grids";
+import {
+  arches,
+  checkers,
+  collage,
+  contactGrid,
+  editorial,
+  pinned,
+  poster,
+  stamps,
+  wall,
+  whole,
+} from "./grids";
 import type { Design, GridDesign, Look } from "./kit";
 import { booth, lowercase, midnight, numbers, receipt } from "./mono";
 import { instants, postcards, scrapbook } from "./paper";
 import { gallery, index, longview } from "./quiet";
+import { atelier, chronicle, daybook, runway, zine } from "./studio";
 
 /** The first one is what people see when they add their first photos. */
 export const DESIGNS: Design[] = [
   lowercase,
   midnight,
+  atelier,
+  zine,
+  runway,
   receipt,
   gallery,
+  daybook,
+  chronicle,
   booth,
   issue,
   numbers,
@@ -27,7 +44,18 @@ export const DESIGNS: Design[] = [
 ];
 
 /** The designs for the profile grid. */
-export const GRIDS: GridDesign[] = [whole, collage, checkers, pinned, poster, wall];
+export const GRIDS: GridDesign[] = [
+  whole,
+  collage,
+  editorial,
+  arches,
+  contactGrid,
+  stamps,
+  checkers,
+  pinned,
+  poster,
+  wall,
+];
 
 export const gridOf = (id: string): GridDesign | undefined =>
   GRIDS.find((design) => design.id === id);

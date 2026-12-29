@@ -22,7 +22,7 @@ import { boundsOf, type Rect } from "../lib/geometry";
 import { placesOf, type Layout } from "../lib/layouts";
 import { MARKS } from "../lib/marks";
 import { MONO, PALETTES } from "../lib/palettes";
-import { readPhoto, type Photo } from "../lib/photos";
+import { formatExif, readPhoto, type Photo } from "../lib/photos";
 import { newId } from "../lib/random";
 import { drawPart, type Pictures } from "../lib/render";
 import {
@@ -946,6 +946,37 @@ export function addMark(mark: MarkKind): void {
   const larger = enlarge(...MARKS[mark].size);
   const [w, h] = [MARKS[mark].size[0] * larger, MARKS[mark].size[1] * larger];
   add({ ...center(w, h), type: "mark", h, mark, color: mark === "tape" ? "soft" : "accent" });
+}
+
+/** Places a crisp monospace camera EXIF stamp below or inside the chosen photo. */
+export function stampExif(layer: PhotoLayer): void {
+  const meta = layer.photo ? photos.get(layer.photo)?.meta : undefined;
+  const text = formatExif(meta?.exif) || "35mm · f/2 · 1/500s · ISO 400";
+  const value = doc.value!;
+  const size = Math.round(Math.max(26, Math.min(48, layer.w * 0.036)));
+  const w = Math.max(460, Math.min(layer.w - 48, 960));
+  const below = layer.y + layer.h + 18;
+  const fitsBelow = below + size * 1.4 <= heightOf(value);
+  add({
+    id: newId(),
+    type: "text",
+    text,
+    x: layer.x + (layer.w - w) / 2,
+    y: fitsBelow ? below : layer.y + layer.h - 28,
+    w,
+    rot: layer.rot,
+    font: "mono",
+    size,
+    color: fitsBelow ? "ink" : "#ffffff",
+    ...(fitsBelow ? {} : { bg: "rgb(15 15 15 / 0.65)" }),
+    align: "center",
+    leading: 1.2,
+    tracking: 0.04,
+    caps: true,
+    anchor: fitsBelow ? "top" : "bottom",
+    lines: 1,
+    follows: { frame: layer.id, exif: true },
+  });
 }
 
 /** The photos that are in no frame. */

@@ -1,6 +1,7 @@
 import { cropLoss, focusOf } from "../focus";
 import { WIDTH } from "../formats";
 import { innerRect } from "../frames";
+import { formatExif } from "../photos";
 import { newId } from "../random";
 import type {
   BackdropKind,
@@ -134,10 +135,19 @@ export function followPhoto(
       continue;
     }
 
-    const { remark, part } = layer.follows;
+    const { remark, exif, part } = layer.follows;
 
     if (remark !== undefined && layer.text === captionOf(before, remark)) {
       layer.text = captionOf(after, remark);
+    }
+
+    if (exif) {
+      const beforeStamp = formatExif(before?.exif);
+      const afterStamp = formatExif(after?.exif);
+
+      if (afterStamp && (!beforeStamp || layer.text === beforeStamp)) {
+        layer.text = afterStamp;
+      }
     }
 
     if (part && layer.color === contrastOf(before, part)) {
