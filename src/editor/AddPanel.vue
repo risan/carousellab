@@ -39,11 +39,42 @@ const areaRatio = computed(
 
 const texts = computed(() => [
   { name: "A big line", text: "Your words", font: fonts.value[0], size: 130, leading: 1 },
-  { name: "A caption", text: "Your caption", font: fonts.value[1], size: 44 },
+  { name: "A caption", text: "Caption", font: fonts.value[1], size: 44 },
   { name: "The date", text: when.value, font: fonts.value[1], size: 44 },
   { name: "Handwriting", text: "note to self", font: "caveat", size: 96, rot: -4 },
   { name: "Elegant", text: "et cetera", font: "bodoni-italic", size: 150, leading: 1 },
   { name: "Loud", text: "LOUD", font: "anton", size: 190, leading: 1 },
+  {
+    name: "Kicker",
+    text: "ISSUE 01",
+    font: "hanken",
+    size: 34,
+    caps: true,
+    tracking: 0.16,
+  },
+  {
+    name: "Typewriter",
+    text: "35mm · 01",
+    font: "mono",
+    size: 36,
+    caps: true,
+    tracking: 0.06,
+  },
+  {
+    name: "Highlight",
+    text: "Featured",
+    font: "instrument-italic",
+    size: 68,
+    color: "paper",
+    bg: "ink",
+  },
+  {
+    name: "Pull quote",
+    text: "“Quiet light”",
+    font: "newsreader-italic",
+    size: 76,
+    leading: 1.15,
+  },
 ]);
 
 /* Custom grid builder with interactive cell merging */
@@ -365,8 +396,9 @@ function stepTrack(which: "cols" | "rows", delta: number): void {
           @click="addText(text)"
         >
           <span
-            class="max-w-full truncate leading-tight"
-            :style="{ font: cssFont(text.font, 24) }"
+            class="max-w-full truncate rounded-md px-2 py-0.5 leading-tight"
+            :class="text.bg && 'bg-plum text-white'"
+            :style="{ font: cssFont(text.font, text.caps ? 17 : 21) }"
             >{{ text.text }}</span
           >
           <span class="text-[0.8125rem] text-plum-soft">{{ name }}</span>

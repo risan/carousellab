@@ -439,8 +439,84 @@ function stampFrame(context: Context, w: number, h: number): void {
   context.lineTo(w - inset, inset);
   context.closePath();
   context.fill("evenodd");
+
+  // Crisp archival inner hairline around the stamp aperture.
+  context.strokeStyle = "rgb(58 10 24 / 0.28)";
+  context.lineWidth = Math.max(1.2, Math.min(w, h) * 0.012);
+  context.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
   context.restore();
 }
+
+/** Classic 35mm archival cardboard slide mount with notched aperture and print register marks. */
+function slideMount(context: Context, w: number, h: number): void {
+  const short = Math.min(w, h);
+  const r = short * 0.06;
+  const padX = w * 0.16;
+  const padY = h * 0.22;
+  const winR = short * 0.028;
+
+  context.save();
+  shadowed(context, h, () => {
+    context.beginPath();
+    context.roundRect(0, 0, w, h, r);
+    // Punch the recessed 35mm aperture out counter-clockwise via evenodd.
+    context.roundRect(padX, padY, w - padX * 2, h - padY * 2, winR);
+    context.fill("evenodd");
+  });
+
+  // Crisp bevel hairline around the window and top archival index line.
+  context.strokeStyle = "rgb(58 10 24 / 0.34)";
+  context.lineWidth = Math.max(1.2, short * 0.014);
+  context.beginPath();
+  context.roundRect(padX, padY, w - padX * 2, h - padY * 2, winR);
+  context.moveTo(padX, padY * 0.52);
+  context.lineTo(padX + (w - padX * 2) * 0.42, padY * 0.52);
+  context.stroke();
+
+  // Small registration dot in bottom-right corner.
+  context.fillStyle = "rgb(58 10 24 / 0.35)";
+  context.beginPath();
+  context.arc(w - padX, h - padY * 0.48, Math.max(1.8, short * 0.022), 0, TAU);
+  context.fill();
+  context.restore();
+}
+
+/** Sleek 12-ray Swiss radial sunburst with clean open core. */
+const sunburst = centered((context) => {
+  context.lineCap = "round";
+
+  for (let i = 0; i < 12; i++) {
+    const angle = (i / 12) * TAU;
+    const outer = i % 2 === 0 ? 47 : 37;
+    context.lineWidth = i % 2 === 0 ? 3.2 : 2.1;
+    context.beginPath();
+    context.moveTo(Math.cos(angle) * 14, Math.sin(angle) * 14);
+    context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+    context.stroke();
+  }
+
+  context.lineWidth = 2.4;
+  context.beginPath();
+  context.arc(0, 0, 8, 0, TAU);
+  context.stroke();
+});
+
+/** Bauhaus twin-arc hourglass geometric emblem. */
+const hourglass = centered((context) => {
+  context.beginPath();
+  context.moveTo(-36, -44);
+  context.lineTo(36, -44);
+  context.quadraticCurveTo(36, -4, 0, 0);
+  context.quadraticCurveTo(-36, -4, -36, -44);
+  context.closePath();
+
+  context.moveTo(-36, 44);
+  context.lineTo(36, 44);
+  context.quadraticCurveTo(36, 4, 0, 0);
+  context.quadraticCurveTo(-36, 4, -36, 44);
+  context.closePath();
+  context.fill();
+});
 
 /** Refined double-ring botanical seal emblem with central four-point sparkle. */
 const seal = centered((context) => {
@@ -1149,6 +1225,105 @@ export const MARKS: Record<MarkKind, Mark> = {
   block: { name: "Block", size: [420, 420], draw: (context, w, h) => context.fillRect(0, 0, w, h) },
   line: { name: "Line", size: [420, 4], draw: (context, w, h) => context.fillRect(0, 0, w, h) },
   checker: { name: "Checks", size: [540, 90], draw: checker },
+  hourglass: { name: "Hourglass", size: [180, 220], draw: hourglass },
+  sunburst: { name: "Sunburst", size: [200, 200], draw: sunburst },
+
+  /* Additional expressive pen marks */
+  curvedArrow: {
+    name: "Curved arrow",
+    size: [240, 180],
+    draw: pen(4.6, [
+      [
+        [10, 84],
+        [34, 72],
+        [62, 50],
+        [86, 20],
+      ],
+      [
+        [66, 22],
+        [86, 20],
+        [86, 20],
+        [84, 42],
+      ],
+    ]),
+  },
+  swirl: {
+    name: "Flourish",
+    size: [300, 110],
+    draw: pen(4.4, [
+      [
+        [8, 62],
+        [24, 38],
+        [44, 52],
+        [52, 34],
+        [42, 24],
+        [34, 42],
+        [50, 66],
+        [72, 46],
+        [92, 52],
+      ],
+    ]),
+  },
+  leaf: {
+    name: "Botanical leaf",
+    size: [200, 220],
+    draw: pen(4.2, [
+      // Graceful leaf silhouette.
+      [
+        [22, 84],
+        [20, 50],
+        [42, 20],
+        [82, 14],
+        [82, 14],
+        [76, 52],
+        [52, 76],
+        [22, 84],
+      ],
+      // Central midrib & stem.
+      [
+        [12, 92],
+        [32, 72],
+        [54, 48],
+        [74, 24],
+      ],
+      // Side veins.
+      [
+        [36, 64],
+        [34, 44],
+      ],
+      [
+        [50, 50],
+        [68, 52],
+      ],
+    ]),
+  },
+  crown: {
+    name: "Crown",
+    size: [230, 160],
+    draw: pen(4.8, [
+      [
+        [16, 76],
+        [10, 32],
+        [10, 32],
+        [34, 54],
+        [34, 54],
+        [50, 20],
+        [50, 20],
+        [66, 54],
+        [66, 54],
+        [90, 32],
+        [90, 32],
+        [84, 76],
+        [84, 76],
+        [16, 76],
+      ],
+      [
+        [18, 88],
+        [50, 86],
+        [82, 88],
+      ],
+    ]),
+  },
 
   /* Paper and print */
   tape: { name: "Tape", size: [230, 66], draw: tape },
@@ -1159,6 +1334,7 @@ export const MARKS: Record<MarkKind, Mark> = {
   paperclip: { name: "Paper clip", size: [60, 156], draw: paperclip },
   postmark: { name: "Postmark", size: [420, 200], draw: postmark },
   stampFrame: { name: "Postage frame", size: [360, 440], draw: stampFrame },
+  polaroid: { name: "Slide mount", size: [360, 360], draw: slideMount },
   seal: { name: "Seal", size: [240, 240], draw: seal },
   barcode: { name: "Barcode", size: [600, 130], draw: barcode },
   filmstrip: { name: "Film strip", size: [2160, 440], draw: filmstrip },
@@ -1178,12 +1354,16 @@ export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
       "doubleUnderline",
       "squiggle",
       "arrow",
+      "curvedArrow",
       "loop",
+      "swirl",
       "rays",
       "heart",
       "star",
+      "crown",
       "flower",
       "sprig",
+      "leaf",
       "sun",
       "bow",
       "asterisk",
@@ -1196,8 +1376,12 @@ export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
     marks: [
       "sparkle",
       "twinkle",
+      "sunburst",
       "burst",
       "badge",
+      "diamond",
+      "clover",
+      "hourglass",
       "quotes",
       "crescent",
       "viewfinder",
@@ -1214,6 +1398,19 @@ export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
   },
   {
     name: "Paper & print",
-    marks: ["tape", "scrap", "note", "tag", "ticket", "postmark", "seal", "filmstrip"],
+    marks: [
+      "tape",
+      "scrap",
+      "note",
+      "tag",
+      "ticket",
+      "polaroid",
+      "stampFrame",
+      "paperclip",
+      "postmark",
+      "seal",
+      "barcode",
+      "filmstrip",
+    ],
   },
 ];

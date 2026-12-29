@@ -24,6 +24,7 @@ export const BACKDROPS: { name: string; kinds: Partial<Record<BackdropKind, stri
     kinds: {
       plain: "Plain",
       paper: "Paper",
+      wash: "Soft wash",
       flecks: "Recycled",
       fibres: "Handmade",
       crumple: "Crumpled",
@@ -39,8 +40,10 @@ export const BACKDROPS: { name: string; kinds: Partial<Record<BackdropKind, stri
       graph: "Graph paper",
       ruled: "Ruled",
       notebook: "Notebook",
+      columns: "Columns",
       crosses: "Crosses",
       pinstripe: "Pinstripe",
+      flow: "Silk lines",
       contours: "Contours",
     },
   },
@@ -50,6 +53,8 @@ export const BACKDROPS: { name: string; kinds: Partial<Record<BackdropKind, stri
       dots: "Dots",
       halftone: "Halftone",
       terrazzo: "Terrazzo",
+      glow: "Aura glow",
+      arches: "Arch tiles",
       checks: "Checks",
       gingham: "Gingham",
       stripes: "Stripes",
@@ -577,6 +582,119 @@ function blocks(context: Context, job: BackdropJob): void {
   });
 }
 
+/** Soft multi-layered studio watercolor / alabaster wash flowing seamlessly across slides. */
+function wash(context: Context, job: BackdropJob): void {
+  const next = random(job.seed + 29);
+
+  for (let x = -300; x < job.width + 600; x += 520) {
+    const rx = job.height * (0.48 + next() * 0.34);
+    const cx = x + next() * 280;
+    const cy = job.height * (0.15 + next() * 0.7);
+
+    if (cx + rx < job.from || cx - rx > job.to) {
+      continue;
+    }
+
+    const grad = context.createRadialGradient(cx, cy, 0, cx, cy, rx);
+
+    for (let step = 0; step <= 6; step++) {
+      const t = step / 6;
+      const alpha = Math.round(Math.cos((t * Math.PI) / 2) ** 2 * 145);
+      grad.addColorStop(t, `${job.palette.soft}${alpha.toString(16).padStart(2, "0")}`);
+    }
+
+    context.fillStyle = grad;
+    context.fillRect(cx - rx, cy - rx, 2 * rx, 2 * rx);
+  }
+}
+
+/** Swiss editorial 6-column grid guides with crisp top and bottom margin hairlines per slide. */
+function editorialColumns(context: Context, job: BackdropJob): void {
+  const H = job.height;
+  const margin = 72;
+  const cols = 6;
+  const gutter = 24;
+  const colW = (WIDTH - 2 * margin - gutter * (cols - 1)) / cols;
+  context.strokeStyle = job.palette.soft;
+  context.lineWidth = 2;
+  context.beginPath();
+
+  for (let slide = Math.floor(job.from / WIDTH); slide * WIDTH < job.to; slide++) {
+    const left = slide * WIDTH + margin;
+    const right = (slide + 1) * WIDTH - margin;
+
+    for (let c = 0; c < cols; c++) {
+      const x1 = left + c * (colW + gutter);
+      const x2 = x1 + colW;
+      context.moveTo(x1, margin);
+      context.lineTo(x1, H - margin);
+      context.moveTo(x2, margin);
+      context.lineTo(x2, H - margin);
+    }
+
+    context.moveTo(left, margin);
+    context.lineTo(right, margin);
+    context.moveTo(left, H - margin);
+    context.lineTo(right, H - margin);
+  }
+
+  context.stroke();
+}
+
+/** Parallel fine silk wave hairlines drifting continuously across slides. */
+function flowLines(context: Context, job: BackdropJob): void {
+  const H = job.height;
+  const drift = wander(job.seed + 19, [
+    [2200, H * 0.08],
+    [1180, H * 0.035],
+  ]);
+  const count = 14;
+  context.strokeStyle = job.palette.soft;
+  context.lineWidth = 2.5;
+  context.beginPath();
+
+  for (let i = 0; i < count; i++) {
+    const base = H * (0.08 + (i / (count - 1)) * 0.84);
+    const shift = i * 65;
+
+    for (let x = job.from - 20; x <= job.to + 20; x += 24) {
+      const y = base + drift(x + shift);
+
+      if (x === job.from - 20) {
+        context.moveTo(x, y);
+      } else {
+        context.lineTo(x, y);
+      }
+    }
+  }
+
+  context.stroke();
+}
+
+/** Architectural repeating rounded-arch tile frieze in soft tone. */
+function archTiles(context: Context, job: BackdropJob): void {
+  const w = 216;
+  const h = 270;
+  const r = w / 2;
+  context.strokeStyle = job.palette.soft;
+  context.lineWidth = 3;
+  context.beginPath();
+
+  for (let row = 0; row * h < job.height + h; row++) {
+    const offset = row % 2 ? r : 0;
+
+    for (let x = Math.floor((job.from - offset) / w) * w + offset; x < job.to + w; x += w) {
+      const y = row * h;
+      context.moveTo(x, y + h);
+      context.lineTo(x, y + r);
+      context.arc(x + r, y + r, r, Math.PI, 0);
+      context.lineTo(x + w, y + h);
+    }
+  }
+
+  context.stroke();
+}
+
 /** Very large circles that lie across the folds. */
 function circles(context: Context, job: BackdropJob): void {
   const next = random(job.seed * 3 + 17);
@@ -694,6 +812,18 @@ export function drawBackdrop(context: Context, job: BackdropJob): void {
       break;
     case "torn":
       torn(context, job);
+      break;
+    case "wash":
+      wash(context, job);
+      break;
+    case "columns":
+      editorialColumns(context, job);
+      break;
+    case "flow":
+      flowLines(context, job);
+      break;
+    case "arches":
+      archTiles(context, job);
       break;
     case "graph":
       context.globalAlpha = 0.6;

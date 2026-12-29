@@ -13,6 +13,8 @@ const PAPER_TONES: Partial<Record<MarkKind, string>> = {
   note: "#f2e5b8",
   tag: "#decbb2",
   ticket: "#e3b89b",
+  stampFrame: "#e6d8c3",
+  polaroid: "#ebe3d5",
 };
 
 onMounted(() => {
