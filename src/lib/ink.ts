@@ -53,10 +53,20 @@ export const pen =
       const line = smooth(stroke).map(([x, y]): Point => [(x * w) / 100, (y * h) / 100]);
       const phase = next() * TAU;
       const last = line.length - 1;
-      const radius = (i: number) =>
-        size *
-        (0.86 + 0.14 * Math.sin(phase + i / 9) + 0.07 * Math.sin(phase * 3 + i / 3.7)) *
-        Math.min(1, 0.7 + i / 24, 0.42 + (last - i) / 26);
+      // Expressive nib pressure: delicate tapered entry/exit tips and natural downstroke swell.
+      const radius = (i: number) => {
+        const prev = line[Math.max(0, i - 1)]!;
+        const curr = line[Math.min(last, i + 1)]!;
+        const dx = curr[0] - prev[0];
+        const dy = curr[1] - prev[1];
+        const len = Math.hypot(dx, dy) || 1;
+        // Calligraphic nib angle (~35deg): strokes moving down-right swell, thin cross-strokes narrow.
+        const nib = 0.72 + 0.42 * Math.abs((dx * 0.58 + dy * 0.81) / len);
+        const taper = Math.min(1, 0.28 + i / 16, 0.22 + (last - i) / 18);
+        const wobble = 0.92 + 0.1 * Math.sin(phase + i / 8);
+
+        return size * nib * taper * wobble;
+      };
 
       for (const [i, [x, y]] of line.entries()) {
         const r = radius(i);

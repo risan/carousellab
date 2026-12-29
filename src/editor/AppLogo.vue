@@ -3,22 +3,22 @@ import { useId } from "vue";
 
 const id = useId();
 const slidesId = `logo-slides-${id}`;
-/** Two panoramic copies side by side so the horizon and sun glide continuously across the seam. */
+/** Two panoramic copies side by side so the sun and horizon glide continuously across the seam. */
 const PANES = [0, 24];
-const HORIZON = "M0 15.8C4 12.6 8.5 13.2 12 15.6C15.5 18 20 17.6 24 15.8V24H0Z";
-const RIDGE = "M0 18.8C5 16.5 9.2 17.1 13.5 18.6C17.8 20.1 21 19.6 24 18.8V24H0Z";
+const HORIZON = "M0 15.2C4.5 12.8 8.5 13 12 14.6C15.5 16.2 19.5 16.4 24 15.2V24H0Z";
+const RIDGE = "M0 17.8C5 16.2 8.8 16.4 12 17.4C15.2 18.4 19 18.6 24 17.8V24H0Z";
 </script>
 
 <!--
-  Two portrait slides with a sun and horizon flowing continuously across the fold.
-  public/icon.svg carries the same geometry. On load and hover, the scene glides one full tile sideways.
+  Two symmetrical portrait slides with a centered vermilion sun and warm golden-hour horizon flowing across the seam.
+  Warm apricot horizon + deep burgundy base stay distinct from both blush and white page backgrounds at any size.
 -->
 <template>
   <svg class="block shrink-0" viewBox="0 0 24 24" aria-hidden="true">
     <defs>
       <clipPath :id="slidesId">
-        <rect x="1.2" y="2" width="10" height="20" rx="2.2" />
-        <rect x="12.8" y="2" width="10" height="20" rx="2.2" />
+        <rect x="1.4" y="2.6" width="9.8" height="18.8" rx="2.2" />
+        <rect x="12.8" y="2.6" width="9.8" height="18.8" rx="2.2" />
       </clipPath>
     </defs>
     <g :clip-path="`url(#${slidesId})`">
@@ -26,8 +26,8 @@ const RIDGE = "M0 18.8C5 16.5 9.2 17.1 13.5 18.6C17.8 20.1 21 19.6 24 18.8V24H0Z
       <g class="scene">
         <g v-for="offset in PANES" :key="offset" :transform="`translate(${offset})`">
           <circle cx="12" cy="9.4" r="4.1" class="fill-tomato" />
-          <path :d="HORIZON" class="fill-rose" />
-          <path :d="RIDGE" class="fill-petal/70" />
+          <path :d="HORIZON" fill="#f2a26b" />
+          <path :d="RIDGE" fill="#5e162b" />
         </g>
       </g>
     </g>

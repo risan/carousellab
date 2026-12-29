@@ -103,9 +103,10 @@ function filmstrip(context: Context, w: number, h: number): void {
   context.fillStyle = "#1c1816";
   context.fillRect(0, 0, w, h);
   context.fillStyle = holes;
-  // 1080 / 27 = 40, so the holes of two strips next to each other keep their distance.
-  sprockets(context, 0, h * 0.068, w, 40);
-  sprockets(context, 0, h * 0.932, w, 40);
+  // Exact divisors of 1080 keep adjacent strips aligned while scaling sprockets cleanly for contact sheets.
+  const pitch = h > 600 ? 120 : 60;
+  sprockets(context, 0, h * 0.068, w, pitch);
+  sprockets(context, 0, h * 0.932, w, pitch);
 }
 
 function clip(context: Context, w: number, h: number): void {
@@ -200,7 +201,7 @@ function shadowed(context: Context, h: number, draw: () => void): void {
 }
 
 function note(context: Context, w: number, h: number): void {
-  const fold = Math.min(w, h) * 0.17;
+  const fold = Math.min(w, h) * 0.18;
   shadowed(context, h, () => {
     context.beginPath();
     context.moveTo(0, 0);
@@ -212,11 +213,11 @@ function note(context: Context, w: number, h: number): void {
     context.fill();
   });
   context.save();
-  context.fillStyle = "rgb(255 255 255 / 0.12)";
+  context.fillStyle = "rgb(58 10 24 / 0.08)";
   context.fillRect(0, 0, w, h * 0.16);
-  // Subtle ruled hint inside the memo card.
-  context.strokeStyle = "rgb(255 255 255 / 0.22)";
-  context.lineWidth = Math.max(1, h * 0.008);
+  // Crisp archival ruled lines that stay visible on both cream paper and dark fills.
+  context.strokeStyle = "rgb(58 10 24 / 0.24)";
+  context.lineWidth = Math.max(1.5, Math.min(w, h) * 0.012);
   context.beginPath();
 
   for (const row of [0.34, 0.5, 0.66]) {
@@ -225,7 +226,7 @@ function note(context: Context, w: number, h: number): void {
   }
 
   context.stroke();
-  context.fillStyle = "rgb(255 255 255 / 0.28)";
+  context.fillStyle = "rgb(58 10 24 / 0.2)";
   context.beginPath();
   context.moveTo(w, h - fold);
   context.lineTo(w - fold * 0.94, h - fold * 0.92);
@@ -273,18 +274,19 @@ function tag(context: Context, w: number, h: number): void {
   });
   // Crisp eyelet ring and delicate inset border.
   context.save();
-  context.strokeStyle = "rgb(255 255 255 / 0.38)";
-  context.lineWidth = Math.max(1.2, short * 0.018);
+  context.strokeStyle = "rgb(58 10 24 / 0.45)";
+  context.lineWidth = Math.max(1.5, short * 0.022);
   context.beginPath();
-  context.arc(cut * 0.72, h / 2, cut * 0.32, 0, TAU);
+  context.arc(cut * 0.72, h / 2, cut * 0.33, 0, TAU);
   context.stroke();
-  const inset = short * 0.1;
-  const innerW = w - cut * 1.18 - inset;
+  const inset = short * 0.11;
+  const innerW = w - cut * 1.2 - inset;
 
   if (innerW > inset && h > inset * 2.5) {
-    context.lineWidth = Math.max(1, short * 0.012);
+    context.strokeStyle = "rgb(58 10 24 / 0.28)";
+    context.lineWidth = Math.max(1.2, short * 0.015);
     context.beginPath();
-    context.roundRect(cut * 1.18, inset, innerW, h - inset * 2, r * 0.6);
+    context.roundRect(cut * 1.2, inset, innerW, h - inset * 2, r * 0.6);
     context.stroke();
   }
 
@@ -311,8 +313,8 @@ function ticket(context: Context, w: number, h: number): void {
   context.arc(0, h * 0.5, sideBite, Math.PI / 2, -Math.PI / 2, true);
   context.closePath();
 
-  const holeR = Math.max(1, short * 0.015);
-  const holeStep = Math.max(holeR * 4.5, h * 0.09);
+  const holeR = Math.max(1.2, short * 0.018);
+  const holeStep = Math.max(holeR * 4.2, h * 0.095);
 
   for (let y = bite * 1.6; y < h - bite * 1.4; y += holeStep) {
     context.moveTo(tear + holeR, y);
@@ -322,14 +324,14 @@ function ticket(context: Context, w: number, h: number): void {
   context.fill();
 
   // Crisp inset vintage ticket hairline.
-  const pad = short * 0.11;
+  const pad = short * 0.12;
   const innerX = Math.max(sideBite + pad * 0.5, pad * 1.4);
   const innerW = tear - bite - innerX - pad * 0.4;
 
   if (innerW > pad && h > pad * 2.5) {
     context.save();
-    context.strokeStyle = "rgb(255 255 255 / 0.36)";
-    context.lineWidth = Math.max(1.2, short * 0.014);
+    context.strokeStyle = "rgb(58 10 24 / 0.36)";
+    context.lineWidth = Math.max(1.4, short * 0.018);
     context.strokeRect(innerX, pad, innerW, h - pad * 2);
     context.restore();
   }
@@ -870,10 +872,10 @@ export const MARKS: Record<MarkKind, Mark> = {
     ]),
   },
   quotes: {
-    name: "Quotes",
-    size: [180, 130],
+    name: "Editorial quotes",
+    size: [180, 140],
     draw: solid(
-      "M28 84C14 84 6 73 6 57 6 33 21 15 41 6L46 15C32 23 24 35 23 48 25 47 28 46 31 46 41 46 48 54 48 65 48 76 39 84 28 84ZM76 84C62 84 54 73 54 57 54 33 69 15 89 6L94 15C80 23 72 35 71 48 73 47 76 46 79 46 89 46 96 54 96 65 96 76 87 84 76 84Z",
+      "M34 14C17 24 8 40 8 60C8 76 18 86 30 86C40 86 48 79 48 69C48 59 41 52 32 52C28 52 25 53 23 55C24 41 31 30 43 22L34 14ZM80 14C63 24 54 40 54 60C54 76 64 86 76 86C86 86 94 79 94 69C94 59 87 52 78 52C74 52 71 53 69 55C70 41 77 30 89 22L80 14Z",
     ),
   },
   bracket: {
@@ -1166,7 +1168,7 @@ export const MARKS: Record<MarkKind, Mark> = {
   string: { name: "String", size: [2160, 90], draw: string },
 };
 
-/** The ones that people add by hand. The others are parts of a design or kept for old projects. */
+/** The ones that people add by hand. Balanced 4-column rows with zero orphans. */
 export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
   {
     name: "With a pen",
@@ -1184,11 +1186,7 @@ export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
       "sprig",
       "sun",
       "bow",
-      "quotes",
-      "bracket",
       "asterisk",
-      "check",
-      "cross",
       "brush",
       "highlighter",
     ],
@@ -1200,40 +1198,22 @@ export const DRAWINGS: { name: string; marks: MarkKind[] }[] = [
       "twinkle",
       "burst",
       "badge",
-      "petals",
-      "clover",
+      "quotes",
       "crescent",
-      "diamond",
       "viewfinder",
       "crosshair",
       "globe",
       "target",
       "pointer",
       "dotted",
-      "disc",
-      "ring",
-      "half",
       "arch",
-      "pill",
+      "ring",
+      "disc",
       "block",
-      "line",
-      "checker",
     ],
   },
   {
     name: "Paper & print",
-    marks: [
-      "tape",
-      "scrap",
-      "note",
-      "tag",
-      "ticket",
-      "paperclip",
-      "postmark",
-      "stampFrame",
-      "seal",
-      "barcode",
-      "filmstrip",
-    ],
+    marks: ["tape", "scrap", "note", "tag", "ticket", "postmark", "seal", "filmstrip"],
   },
 ];

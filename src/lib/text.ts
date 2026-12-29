@@ -156,8 +156,8 @@ export function drawText(
   });
 
   if (bgColor) {
-    const padX = size * 0.34;
-    const padY = size * 0.14;
+    const padX = size * 0.36;
+    const padY = size * 0.22;
     const boxH = size + padY * 2;
     const radius = Math.min(boxH / 2, size * 0.22);
     context.save();

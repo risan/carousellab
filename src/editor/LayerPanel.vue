@@ -278,12 +278,12 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 
       <div class="grid gap-2.5">
         <h3 class="heading">Frame</h3>
-        <div class="grid grid-cols-4 gap-2.5">
+        <div class="grid grid-cols-4 items-start gap-2.5">
           <button
             v-for="(label, frame) in FRAMES"
             :key="frame"
             type="button"
-            class="choice text-center"
+            class="choice p-0.5 text-center"
             :aria-pressed="photo.frame === frame"
             @click="chooseFrame(photo, frame as FrameKind)"
           >
@@ -291,7 +291,7 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
             <span class="mt-1 block text-[0.8125rem] leading-tight">{{ label }}</span>
           </button>
         </div>
-        <label class="flex min-h-9 items-center gap-2.5 text-sm">
+        <label class="mt-1 flex min-h-9 items-center gap-2.5 border-t border-line pt-3 text-sm">
           <input
             v-model="photo.shadow"
             type="checkbox"
@@ -379,14 +379,16 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
 
       <div class="grid gap-2">
         <h3 class="heading">Font</h3>
-        <div class="grid max-h-56 grid-cols-2 gap-1.5 overflow-y-auto p-1">
+        <div
+          class="grid max-h-52 grid-cols-2 gap-1.5 overflow-y-auto rounded-xl border border-line bg-petal/35 p-1.5"
+        >
           <button
             v-for="(font, id) in FONTS"
             :key="id"
             type="button"
-            class="choice h-11 truncate bg-petal px-3 text-left"
+            class="choice h-10 truncate bg-white px-2.5 text-left"
             :aria-pressed="text.font === id"
-            :style="{ font: cssFont(String(id), 19) }"
+            :style="{ font: cssFont(String(id), 17) }"
             @click="set(text, 'font', String(id))"
           >
             {{ font.name }}
@@ -418,7 +420,7 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
         </label>
       </div>
 
-      <div class="flex gap-2">
+      <div class="flex items-center gap-2">
         <button
           v-for="[align, icon] in ALIGN"
           :key="align"
@@ -430,6 +432,7 @@ const signed = (v: number) => (v > 0 ? `+${v}` : `${v}`);
         >
           <Icon :name="icon" />
         </button>
+        <span class="h-6 w-px bg-line" aria-hidden="true" />
         <button
           type="button"
           class="choice h-10 flex-1 bg-petal font-semibold"

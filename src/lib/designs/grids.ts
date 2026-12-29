@@ -266,17 +266,19 @@ export const editorial: GridDesign = {
   titles: ["Volume One", "Atelier", "Off Hours"],
   remarks: ["Issue 01", "Special edition", "Collected works"],
   draw: (k, shapes) => {
-    const meta = { font: "hanken", size: 68, caps: true, tracking: 0.12, lines: 1 } as const;
+    const meta = { font: "hanken", size: 54, caps: true, tracking: 0.12, lines: 1 } as const;
+
+    // Place the masthead cleanly inside column 1 (0..1080) so vertical seams never slice a letter.
+    k.text(k.remark(), 96, 120, 888, meta);
+    k.mark("line", 96, 204, 240, 3, { color: "accent" });
+    k.title(96, 260, 888, { font: "bodoni", size: 290, leading: 0.94, lines: 3 });
+    k.text(k.words.when, 96, TILE - 110, 888, { ...meta, anchor: "bottom" });
 
     if (k.H === TILE) {
-      k.title(120, 130, 900, { font: "bodoni", size: 280, leading: 0.94, lines: 3 });
-      k.mark("line", 120, k.H - 240, 840, 4, { color: "soft" });
-      k.text(k.words.when, 120, k.H - 120, 840, { ...meta, size: 54, anchor: "bottom" });
-
       if (shapes.length > 0) {
-        const box = { x: WIDTH + 60, y: 120, w: 2 * WIDTH - 180, h: k.H - 240 };
+        const box = { x: WIDTH + 60, y: 120, w: 2 * WIDTH - 156, h: k.H - 240 };
 
-        for (const { x, y, w, h } of framesIn(k, shapes.slice(0, 3), box, 48)) {
+        for (const { x, y, w, h } of framesIn(k, shapes.slice(0, 2), box, 64)) {
           k.photo(x, y, w, h, { frame: "keyline" });
         }
       }
@@ -284,24 +286,22 @@ export const editorial: GridDesign = {
       return;
     }
 
-    k.text(k.remark(), 160, 120, 1200, meta);
-    k.text(k.words.when, W - 1360, 120, 1200, { ...meta, align: "right" });
-    k.mark("line", 160, 236, W - 320, 4, { color: "soft" });
-    k.title(160, 270, W - 320, {
-      font: "bodoni",
-      size: 560,
-      leading: 0.92,
-      tracking: -0.03,
-      align: "center",
-      lines: 1,
-    });
-    k.mark("line", 160, 840, W - 320, 4, { color: "soft" });
+    if (shapes.length === 0) {
+      return;
+    }
 
-    if (shapes.length > 0) {
-      const box = { x: 160, y: 920, w: W - 320, h: k.H - 1080 };
+    // Row 1 cols 2-3: wide hero photo cleanly framed in the top-right two posts.
+    k.photo(WIDTH + 60, 120, 2 * WIDTH - 156, TILE - 220, { frame: "keyline" });
 
-      for (const { x, y, w, h } of framesIn(k, shapes.slice(0, 6), box, 64)) {
-        k.photo(x, y, w, h, { frame: "keyline" });
+    // Remaining rows: 3-column aligned frames so every column has clean rhythm.
+    const rest = shapes.slice(1);
+
+    if (rest.length > 0) {
+      const cols = Math.min(rest.length, COLUMNS);
+      const colW = (W - 192 - 96 * (cols - 1)) / cols;
+
+      for (let i = 0; i < cols; i++) {
+        k.photo(96 + i * (colW + 96), TILE + 60, colW, k.H - TILE - 180, { frame: "keyline" });
       }
     }
   },
@@ -312,7 +312,7 @@ export const arches: GridDesign = {
   name: "Arches",
   mood: "Sculptural arched photo windows",
   palette: "grape",
-  backdrop: "linen",
+  backdrop: "paper",
   film: "fujifilm_pro_400h",
   fonts: ["italiana", "newsreader-italic"],
   frame: "arch",
@@ -320,46 +320,58 @@ export const arches: GridDesign = {
   remarks: ["Selected"],
   draw: (k, shapes) => {
     const rows = k.H / TILE;
-    const foot = footOf(k) * 0.65;
-    const pad = 160;
-    const gap = 84;
-    const usableW = W - 2 * pad;
-    const usableH = k.H - 2 * pad - foot;
+    const padX = 72;
+    const padY = 96;
 
     if (shapes.length === 1) {
-      const w = Math.min(usableW * 0.72, usableH * 0.78);
-      const h = Math.min(usableH, w * 1.28);
-      k.photo((W - w) / 2, pad + (usableH - h) / 2, w, h, { frame: "arch" });
+      const foot = rows > 1 ? TILE : 0;
+      const availH = k.H - foot - 2 * padY;
+      const w = Math.min(W - 2 * padX, availH * 0.78);
+      const h = Math.min(availH, w * 1.28);
+      k.photo((W - w) / 2, padY + (availH - h) / 2, w, h, { frame: "arch" });
     } else if (shapes.length > 1) {
-      const cols = shapes.length === 2 ? 2 : 3;
-      const gridRows = Math.min(rows, Math.ceil(shapes.length / cols));
+      // Every photo row occupies exact Instagram TILE height (1440px), so horizontal seams NEVER bisect an arch.
+      const cols = shapes.length === 2 ? 2 : COLUMNS;
+      const maxPhotoRows = rows === 3 && shapes.length <= 6 ? 2 : rows;
+      const gridRows = Math.min(maxPhotoRows, Math.ceil(shapes.length / cols));
       const count = Math.min(shapes.length, cols * gridRows);
-      const cellW = (usableW - gap * (cols - 1)) / cols;
-      const cellH = (usableH - gap * (gridRows - 1)) / gridRows;
+      const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
+      const cellH = TILE - 2 * padY;
 
       for (let i = 0; i < count; i++) {
         const col = i % cols;
         const row = Math.floor(i / cols);
-        k.photo(pad + col * (cellW + gap), pad + row * (cellH + gap), cellW, cellH, {
+        const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
+        const y = row * TILE + padY;
+        k.photo(x, y, cellW, cellH, {
           frame: (row + col) % 2 === 0 ? "arch" : "oval",
         });
       }
     }
 
-    if (foot) {
-      k.mark("line", pad, k.H - foot - 30, usableW, 3, { color: "soft" });
-      k.title(pad, k.H - 130, 1800, {
+    // Dedicated bottom typographic band when the last row has no photos.
+    const usedRows =
+      shapes.length <= 1
+        ? rows > 1
+          ? rows - 1
+          : 1
+        : Math.ceil(Math.min(shapes.length, rows * COLUMNS) / (shapes.length === 2 ? 2 : COLUMNS));
+
+    if (rows > 1 && usedRows < rows) {
+      const bandTop = (rows - 1) * TILE;
+      k.title(padX, bandTop + TILE * 0.52, WIDTH - 2 * padX, {
         font: "italiana",
-        size: 240,
+        size: 196,
         leading: 0.95,
-        lines: 1,
-        anchor: "bottom",
+        lines: 2,
       });
-      k.text(k.words.when, W - pad - 960, k.H - 150, 960, {
+      k.mark("sparkle", WIDTH + (WIDTH - 96) / 2, bandTop + TILE * 0.5 - 48, 96, 96, {
+        color: "accent",
+      });
+      k.text(k.words.when, 2 * WIDTH + padX, bandTop + TILE * 0.54, WIDTH - 2 * padX, {
         font: "newsreader-italic",
-        size: 86,
+        size: 76,
         align: "right",
-        anchor: "bottom",
         lines: 1,
       });
     }
@@ -381,9 +393,9 @@ export const contactGrid: GridDesign = {
     const rows = k.H / TILE;
     const total = Math.min(shapes.length, rows * 4);
     const activeRows = total === 0 ? 1 : Math.min(rows, total);
-    const stripH = 1040;
-    const innerH = stripH * 0.72;
-    const inset = stripH * 0.14;
+    const stripH = 1140;
+    const innerH = stripH * 0.74;
+    const inset = stripH * 0.13;
     const yOffset = ((rows - activeRows) * TILE) / 2;
 
     // Distribute photos evenly across active strips so no strip is ever left empty.
@@ -419,11 +431,11 @@ export const contactGrid: GridDesign = {
       k.photo(x, top + inset, frameW, innerH);
     }
 
-    // 3. Labels and red-pencil selection circle above the photos.
+    // 3. Labels and subtle red-pencil mark around the selected frame number (never obstructing photos).
     const focus = slots.length > 0 ? Math.min(slots.length - 1, Math.floor(counts[0]! / 2)) : -1;
 
     for (const { x, top, frameW, index } of slots) {
-      k.text(`${k.number(index)}A`, x, top + stripH + 26, Math.min(frameW, 300), {
+      k.text(`${k.number(index)}A`, x, top + stripH + 20, Math.min(frameW, 300), {
         font: "mono",
         size: 56,
         lines: 1,
@@ -431,9 +443,9 @@ export const contactGrid: GridDesign = {
       });
 
       if (index === focus) {
-        k.mark("circle", x - 30, top + inset - 36, frameW + 60, innerH + 72, {
+        k.mark("circle", x - 20, top + stripH + 4, 152, 92, {
           color: "accent",
-          rot: -3,
+          rot: -4,
         });
       }
     }
@@ -447,34 +459,71 @@ export const stamps: GridDesign = {
   palette: "forest",
   backdrop: "paper",
   film: "kodak_kodachrome_64",
-  fonts: ["pinyon", "newsreader-italic"],
+  fonts: ["instrument-italic", "newsreader-italic"],
   frame: "stamp",
   titles: ["Par avion", "Air mail", "Postage paid"],
   remarks: ["Greetings"],
   draw: (k, shapes) => {
-    const foot = footOf(k) * 0.72;
-    const box = { x: 180, y: 180, w: W - 360, h: k.H - 360 - foot };
+    const rows = k.H / TILE;
+    const padX = 76;
+    const padY = 88;
 
-    for (const { x, y, w, h } of framesIn(k, shapes, box, 95)) {
-      k.photo(x, y, w, h, { frame: "stamp", shadow: true, rot: tilt(k, 2.5) });
+    if (shapes.length === 1) {
+      const foot = rows > 1 ? TILE : 0;
+      const availH = k.H - foot - 2 * padY;
+      const w = Math.min(W - 2 * padX, availH * 0.85);
+      const h = Math.min(availH, w * 1.15);
+      k.photo((W - w) / 2, padY + (availH - h) / 2, w, h, {
+        frame: "stamp",
+        shadow: true,
+        rot: -1.5,
+      });
+    } else if (shapes.length > 1) {
+      // Every row sits strictly inside one Instagram TILE (1440px), so stamps are never sliced in half.
+      const cols = shapes.length === 2 ? 2 : COLUMNS;
+      const maxPhotoRows = rows === 3 && shapes.length <= 6 ? 2 : rows;
+      const gridRows = Math.min(maxPhotoRows, Math.ceil(shapes.length / cols));
+      const count = Math.min(shapes.length, cols * gridRows);
+      const cellW = cols === COLUMNS ? WIDTH - 2 * padX : (W - 3 * padX) / 2;
+      const cellH = TILE - 2 * padY;
+
+      for (let i = 0; i < count; i++) {
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = cols === COLUMNS ? col * WIDTH + padX : padX + col * (cellW + padX);
+        const y = row * TILE + padY;
+        k.photo(x, y, cellW, cellH, {
+          frame: "stamp",
+          shadow: true,
+          rot: (i % 2 === 0 ? -1 : 1) * 1.4,
+        });
+      }
     }
 
-    if (foot) {
-      // Reserve separate horizontal bands: title (180..1580), postmark (1640..2080), date (2160..3060).
-      k.title(180, k.H - 120, 1400, {
-        font: "pinyon",
-        size: 310,
+    const usedRows =
+      shapes.length <= 1
+        ? rows > 1
+          ? rows - 1
+          : 1
+        : Math.ceil(Math.min(shapes.length, rows * COLUMNS) / (shapes.length === 2 ? 2 : COLUMNS));
+
+    if (rows > 1 && usedRows < rows) {
+      const bandTop = (rows - 1) * TILE;
+      k.title(padX, bandTop + TILE * 0.52, WIDTH - 2 * padX, {
+        font: "instrument-italic",
+        size: 196,
         leading: 0.95,
-        lines: 1,
-        color: "accent",
-        anchor: "bottom",
+        lines: 2,
+        color: "ink",
       });
-      k.mark("postmark", 1640, k.H - 330, 440, 200, { color: "ink", rot: -5 });
-      k.text(k.words.when, 2160, k.H - 150, 900, {
+      k.mark("postmark", WIDTH + 220, bandTop + TILE * 0.5 - 115, 620, 250, {
+        color: "ink",
+        rot: -5,
+      });
+      k.text(k.words.when, 2 * WIDTH + padX, bandTop + TILE * 0.54, WIDTH - 2 * padX, {
         font: "newsreader-italic",
-        size: 86,
+        size: 76,
         align: "right",
-        anchor: "bottom",
         lines: 1,
       });
     }
